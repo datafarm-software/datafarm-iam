@@ -8,10 +8,11 @@ use uuid::uuid;
 
 #[sqlx::test(migrations = "../migrations", fixtures("nodes"))]
 async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
+    let non_existent_node = &uuid!("12340000-0000-0000-0000-000000000001");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     //Retrieve non existent node returns Not Found
     let err = writer
-        .get_node(&uuid!("12340000-0000-0000-0000-000000000001"))
+        .get_node(non_existent_node)
         .await
         .expect_err("node should not exist");
     assert!(
@@ -42,43 +43,41 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         matches!(err, Error::Conflict(_)),
         "expected conflict, got {err:?}"
     );
-    {
-        //Retrieve
-        let get_node = writer
-            .get_node(&node.id)
-            .await
-            .expect("get should return node");
-        assert_eq!(&get_node.id, &node.id);
-        assert_eq!(get_node.parent_id, Some(fixtures::node::CLIENT_A));
-        assert_eq!(get_node.name, sub_division::node::SUB_DIVISION_NAME);
-        assert_eq!(
-            node.tags,
-            vec![sub_division::node::SUB_DIVISION_TAG.to_owned()]
-        );
-        assert_eq!(
-            node.path,
-            fixtures::ltree_path(&[
-                fixtures::node::DATAFARM,
-                fixtures::node::COMPANY_A,
-                fixtures::node::CLIENT_A,
-                node.id,
-            ])
-        );
-        //Unknown parent_id returns Not Found
-        let err = writer
-            .insert_node(&NewNode {
-                parent_id: Some(fixtures::node::CLIENT_B),
-                name: "Some New Name".to_owned(),
-                tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
-                keycloak_org_id: Some("org id".to_owned()),
-            })
-            .await
-            .expect_err("duplicate org id should return err");
-        assert!(
-            matches!(err, Error::Conflict(_)),
-            "expected conflict, got {err:?}"
-        );
-    }
+    //Retrieve
+    let get_node = writer
+        .get_node(&node.id)
+        .await
+        .expect("get should return node");
+    assert_eq!(&get_node.id, &node.id);
+    assert_eq!(get_node.parent_id, Some(fixtures::node::CLIENT_A));
+    assert_eq!(get_node.name, sub_division::node::SUB_DIVISION_NAME);
+    assert_eq!(
+        node.tags,
+        vec![sub_division::node::SUB_DIVISION_TAG.to_owned()]
+    );
+    assert_eq!(
+        node.path,
+        fixtures::ltree_path(&[
+            fixtures::node::DATAFARM,
+            fixtures::node::COMPANY_A,
+            fixtures::node::CLIENT_A,
+            node.id,
+        ])
+    );
+    //Unknown parent_id returns Not Found
+    let err = writer
+        .insert_node(&NewNode {
+            parent_id: Some(fixtures::node::CLIENT_B),
+            name: "Some New Name".to_owned(),
+            tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
+            keycloak_org_id: Some("org id".to_owned()),
+        })
+        .await
+        .expect_err("duplicate org id should return err");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected conflict, got {err:?}"
+    );
     {
         //Update
         let u_node = writer
@@ -98,6 +97,7 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
             })
             .await
             .expect("move should return node");
+        assert_eq!(move_node.parent_id.clone(), Some(fixtures::node::CLIENT_B));
         assert_eq!(
             &move_node.path,
             &fixtures::ltree_path(&[
@@ -107,6 +107,28 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
                 node.id,
             ])
         );
+        let err = writer
+            .move_node(&MoveNode {
+                id: &get_node.id,
+                parent_id: &move_node.id,
+            })
+            .await
+            .expect_err("move into own subtree should return err");
+        assert!(
+            matches!(err, Error::Conflict(_)),
+            "expected Conflict, got: {err:?}"
+        );
+        let err = writer
+            .move_node(&MoveNode {
+                id: non_existent_node,
+                parent_id: &move_node.id,
+            })
+            .await
+            .expect_err("move into non existent node should return err");
+        assert!(
+            matches!(err, Error::NotFound),
+            "expected Not Found, got: {err:?}"
+        )
     }
     Ok(())
 }

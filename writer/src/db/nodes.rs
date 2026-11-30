@@ -87,11 +87,23 @@ impl IamWriter {
 
     pub async fn move_node(&self, n: &MoveNode<'_>) -> Result<Node, Error> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("SELECT iam.move_node($1, $2)")
+        let _res = sqlx::query("SELECT iam.move_node($1, $2)")
             .bind(n.id)
             .bind(n.parent_id)
             .fetch_one(tx.as_mut())
-            .await?;
+            .await
+            .map_err(|e| match e {
+                sqlx::Error::Database(db) if db.code().as_deref() == Some("P0001") => {
+                    if db.message().contains("own subtree") {
+                        Error::Conflict("can not move a node into its own subtree")
+                    } else if db.message().contains("parent not found") {
+                        Error::NotFound
+                    } else {
+                        Error::Database(sqlx::Error::Database(db))
+                    }
+                }
+                other => Error::Database(other),
+            })?;
         let node =
             sqlx::query_as::<_, Node>("SELECT *, path::text AS path FROM iam.nodes WHERE id=$1")
                 .bind(n.id)
