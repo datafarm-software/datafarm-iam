@@ -80,7 +80,7 @@ impl IamWriter {
 
     pub async fn get_grant(&self, grant_id: &Uuid) -> Result<Grant, Error> {
         match sqlx::query_as::<_, Grant>(
-            "SELECT id, user_id, node_id, role, granted_by, granted_at, expires_at, revoked_at
+            "SELECT *            
             FROM iam.grants WHERE id = $1",
         )
         .bind(grant_id)
@@ -93,27 +93,51 @@ impl IamWriter {
         }
     }
 
-    pub async fn get_user_grants(&self, user_id: &Uuid) -> Result<Vec<Grant>, Error> {
-        self.get_attached_grants("user_id", user_id).await
-    }
-
-    pub async fn get_node_grants(&self, node_id: &Uuid) -> Result<Vec<Grant>, Error> {
-        self.get_attached_grants("node_id", node_id).await
-    }
-
-    pub async fn get_attached_grants(
+    pub async fn get_user_grants(
         &self,
-        query_filter: &str,
-        id: &Uuid,
+        user_id: &Uuid,
+        active_only: bool,
     ) -> Result<Vec<Grant>, Error> {
-        let query = format!(
-            "SELECT id, user_id, node_id, role, granted_by, granted_at, expires_at, revoked_at
-            FROM iam.grants WHERE {query_filter} = $1"
-        );
-        let grants = sqlx::query_as::<_, Grant>(sqlx::AssertSqlSafe(query))
-            .bind(id)
-            .fetch_all(&self.pool)
-            .await?;
+        let query = if active_only {
+            sqlx::query_as::<_, Grant>(
+                "SELECT *
+    FROM iam.grants WHERE user_id = $1 
+    AND revoked_at IS NULL
+  AND (expires_at IS NULL OR expires_at > now())",
+            )
+        } else {
+            sqlx::query_as::<_, Grant>(
+                "SELECT *
+    FROM iam.grants WHERE user_id = $1",
+            )
+        };
+        let grants = query.bind(user_id).fetch_all(&self.pool).await?;
+        if grants.is_empty() {
+            Err(Error::NotFound)
+        } else {
+            Ok(grants)
+        }
+    }
+
+    pub async fn get_node_grants(
+        &self,
+        node_id: &Uuid,
+        active_only: bool,
+    ) -> Result<Vec<Grant>, Error> {
+        let query = if active_only {
+            sqlx::query_as::<_, Grant>(
+                "SELECT *
+    FROM iam.grants WHERE node_id = $1,
+    AND revoked_at IS NULL
+  AND (expires_at IS NULL OR expires_at > now())",
+            )
+        } else {
+            sqlx::query_as::<_, Grant>(
+                "SELECT *
+    FROM iam.grants WHERE node_id = $1",
+            )
+        };
+        let grants = query.bind(node_id).fetch_all(&self.pool).await?;
         if grants.is_empty() {
             Err(Error::NotFound)
         } else {
@@ -155,7 +179,7 @@ impl IamWriter {
             "UPDATE iam.grants
             SET revoked_at = $1
             WHERE id = $2
-            RETURNING id, user_id, node_id, role, granted_by, granted_at, expires_at, revoked_at",
+            RETURNING *",
         )
         .bind(chrono::Utc::now())
         .bind(grant_id)

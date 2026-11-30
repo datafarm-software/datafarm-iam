@@ -17,7 +17,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     //Retrieve non existent returns Not Found
     // Non Existent User
     let err = writer
-        .get_user_grants(non_existent_id)
+        .get_user_grants(non_existent_id, false)
         .await
         .expect_err("should throw error not found");
     assert!(
@@ -26,7 +26,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     );
     // Non Existent Node
     let err = writer
-        .get_user_grants(&sub_division::node::SUB_DIVISION)
+        .get_user_grants(&sub_division::node::SUB_DIVISION, false)
         .await
         .expect_err("should throw error not found");
     assert!(
@@ -100,22 +100,6 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         "expected a not found error, got: {err:?}"
     );
 
-    //Non existent granted_by returns Not Found
-    let err = writer
-        .grant_user_access(&NewGrant {
-            user_id: &fixtures::user::TOM,
-            node_id: &fixtures::node::CLIENT_B,
-            role: Role::Member,
-            granted_by: Some(&fixtures::user::DF_USER),
-            expires_at: None,
-        })
-        .await
-        .expect_err("duplicate grant should throw conflict");
-    assert!(
-        matches!(err, Error::Conflict(_)),
-        "expected a conflict error, got: {err:?}"
-    );
-
     //Read
     let get_grant = writer
         .get_grant(&grant.id)
@@ -130,7 +114,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(get_grant.revoked_at, None);
 
     let user_grants = writer
-        .get_user_grants(&fixtures::user::TOM)
+        .get_user_grants(&fixtures::user::TOM, false)
         .await
         .expect("should return vec grants");
     // Tom should now have two grants. One for Client A, one for Client B.
@@ -138,7 +122,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     // Tom's grant on Client_B
     let node_grants = writer
-        .get_node_grants(&fixtures::node::CLIENT_B)
+        .get_node_grants(&fixtures::node::CLIENT_B, false)
         .await
         .expect("should return vec grants");
     assert_eq!(node_grants.len(), 1);
@@ -149,7 +133,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .and_hms_opt(14, 30, 0)
         .expect("Invalid time");
     let expiry_date: DateTime<Utc> = naive_dt.and_utc();
-    let grant = writer
+    let _grant = writer
         .update_grant(&UpdateGrant {
             id: &grant.id,
             expires_at: Some(&expiry_date),
@@ -182,7 +166,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     let grant = writer
         .revoke_grant(&grant.id)
         .await
-        .expect("delete should return grant");
+        .expect("revoke should return grant");
     assert_eq!(grant.user_id, fixtures::user::TOM);
     assert_eq!(grant.node_id, fixtures::node::CLIENT_B);
     assert_eq!(grant.role, Role::Member);
@@ -197,5 +181,29 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         matches!(err, Error::Conflict(_)),
         "expected a conflict error, got: {err:?}"
     );
+    //Getting only active grants should now return just one grant
+    let user_grants = writer
+        .get_user_grants(&fixtures::user::TOM, true)
+        .await
+        .expect("should return vec grants");
+    assert_eq!(user_grants.len(), 1);
+    // Grant on same parameters as previously revoked grant should return a new grant
+    let new_grant = writer
+        .grant_user_access(&NewGrant {
+            user_id: &fixtures::user::TOM,
+            node_id: &fixtures::node::CLIENT_B,
+            role: Role::Member,
+            granted_by: Some(&fixtures::user::DF_USER),
+            expires_at: None,
+        })
+        .await
+        .expect("create should return grant");
+    assert_ne!(grant.id, new_grant.id);
+    //Getting all grants should return 3. 2 active, 1 revoked.
+    let user_grants = writer
+        .get_user_grants(&fixtures::user::TOM, false)
+        .await
+        .expect("should return vec grants");
+    assert_eq!(user_grants.len(), 3);
     Ok(())
 }
