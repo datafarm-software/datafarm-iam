@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use uuid::uuid;
 
 #[sqlx::test(migrations = "../migrations", fixtures("nodes", "users"))]
-async fn test_crud_user(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
+async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let unknown_id = uuid!("12340000-0000-0000-0000-000000000001");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     //Retrieve non existent user returns Database Not Found
