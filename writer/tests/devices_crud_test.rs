@@ -1,7 +1,7 @@
 mod common;
 use crate::common::fixtures;
 use chrono::DateTime;
-use iam_writer::db::devices::DeviceRequest;
+use iam_writer::db::devices::{DeviceRequest, MoveDevice};
 use iam_writer::error::Error;
 use iam_writer::writer::IamWriter;
 use sqlx::PgPool;
@@ -9,7 +9,7 @@ use uuid::uuid;
 
 #[sqlx::test(migrations = "../migrations", fixtures("nodes"))]
 async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let _non_existent_id = &uuid!("00000000-0000-0000-0000-000000000009");
+    let non_existent_id = uuid!("00000000-0000-0000-0000-000000000009");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     //Get non existent device returns NotFound
     let err = writer
@@ -42,6 +42,38 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
     assert!(
         matches!(err, Error::Conflict(_)),
         "expected conflict error, got: {err:?}"
+    );
+    let moved_device = writer
+        .move_device(&MoveDevice {
+            device_id: fixtures::device::DEV_1001.to_owned(),
+            node_id: fixtures::node::COMPANY_A,
+        })
+        .await
+        .expect("valid move should return device");
+    assert_eq!(moved_device.created_at, device.created_at);
+    assert_eq!(moved_device.node_id, fixtures::node::COMPANY_A);
+
+    let err = writer
+        .move_device(&MoveDevice {
+            device_id: "unknown device".to_owned(),
+            node_id: fixtures::node::COMPANY_A,
+        })
+        .await
+        .expect_err("move unknown device throws error");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected not found error, got: {err:?}"
+    );
+    let err = writer
+        .move_device(&MoveDevice {
+            device_id: fixtures::device::DEV_1001.to_owned(),
+            node_id: non_existent_id,
+        })
+        .await
+        .expect_err("move device to unknown node throws error");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected not found error, got: {err:?}"
     );
     Ok(())
 }

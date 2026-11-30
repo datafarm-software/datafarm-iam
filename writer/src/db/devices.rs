@@ -16,15 +16,25 @@ pub struct Device {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct MoveDevice {
+    pub device_id: String,
+    pub node_id: Uuid,
+}
+
 impl IamWriter {
-    pub async fn move_device(&self, d: &DeviceRequest) -> Result<(), Error> {
-        let mut conn = self.pool.acquire().await?;
-        sqlx::query("UPDATE iam.devices SET node_id = $1 WHERE device_id = $2")
-            .bind(d.node_id)
-            .bind(&d.device_id)
-            .execute(conn.as_mut())
-            .await?;
-        Ok(())
+    pub async fn move_device(&self, d: &MoveDevice) -> Result<Device, Error> {
+        sqlx::query_as::<_, Device>(
+            "UPDATE iam.devices SET node_id = $1 WHERE device_id = $2 RETURNING *",
+        )
+        .bind(d.node_id)
+        .bind(&d.device_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })
     }
 
     pub async fn get_device(&self, device_id: &str) -> Result<Device, Error> {
