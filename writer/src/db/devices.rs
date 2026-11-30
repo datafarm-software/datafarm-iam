@@ -32,6 +32,15 @@ impl IamWriter {
         .fetch_one(&self.pool)
         .await
         .map_err(|e| match e {
+            sqlx::Error::Database(db) if db.is_unique_violation() => {
+                Error::Conflict("this device already exists")
+            }
+            sqlx::Error::Database(db)
+                if db.is_foreign_key_violation()
+                    && db.constraint() == Some("devices_node_id_fkey") =>
+            {
+                Error::NotFound
+            }
             sqlx::Error::RowNotFound => Error::NotFound,
             other => Error::Database(other),
         })
