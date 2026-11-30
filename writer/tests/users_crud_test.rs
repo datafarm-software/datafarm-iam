@@ -39,7 +39,7 @@ async fn test_crud_user(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         .await
         .expect("unique keycloak sub should return new user");
     //Duplicate keycloak sub should throw error
-    writer
+    let err = writer
         .insert_user(&NewUser {
             keycloak_sub: sub_division::user::DAN_SUB.to_owned(),
             email: "different email".to_owned(),
