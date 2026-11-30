@@ -63,7 +63,9 @@ impl IamWriter {
                 Error::Conflict("an active grant for this user, node and role exists")
             }
             sqlx::Error::Database(db) if db.is_check_violation() => Error::NodeLimit,
-            sqlx::Error::Database(db) if db.is_foreign_key_violation() => Error::NotFound,
+            sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
+                Error::Conflict("foreign key violation")
+            }
             other => Error::Database(other),
         })?;
         Ok(node)
@@ -131,13 +133,16 @@ impl IamWriter {
 
     pub async fn delete_node(&self, node_id: &Uuid) -> Result<Node, Error> {
         let node = sqlx::query_as::<_, Node>(
-            "DELETE * FROM iam.nodes WHERE id = $1 RETURNING *, path::text as path",
+            "DELETE FROM iam.nodes WHERE id = $1 RETURNING *, path::text as path",
         )
         .bind(node_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| match e {
             sqlx::Error::RowNotFound => Error::NotFound,
+            sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
+                Error::Conflict("foreign key violation")
+            }
             other => Error::Database(other),
         })?;
         Ok(node)

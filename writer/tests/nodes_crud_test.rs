@@ -169,6 +169,7 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         .await
         .expect("successful delete should return node");
     assert_eq!(del_node.name, fixtures::node::DEL_EMPTY_NAME);
+    assert_eq!(del_node.parent_id, Some(fixtures::node::CLIENT_B));
     Ok(())
 }
 
