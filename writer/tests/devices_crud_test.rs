@@ -119,5 +119,11 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
         matches!(err, Error::NotFound),
         "expected not found error, got: {err:?}"
     );
+    // Differentiate between node doesnt exist and no devices on that node
+    let devices = writer
+        .get_node_devices(&fixtures::node::CLIENT_B)
+        .await
+        .expect("get nodes on existing node id should return vec");
+    assert_eq!(devices.len(), 0);
     Ok(())
 }
