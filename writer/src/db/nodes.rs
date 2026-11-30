@@ -126,7 +126,20 @@ impl IamWriter {
             sqlx::Error::RowNotFound => Error::NotFound,
             other => Error::Database(other),
         })?;
+        Ok(node)
+    }
 
+    pub async fn delete_node(&self, node_id: &Uuid) -> Result<Node, Error> {
+        let node = sqlx::query_as::<_, Node>(
+            "DELETE * FROM iam.nodes WHERE id = $1 RETURNING *, path::text as path",
+        )
+        .bind(node_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })?;
         Ok(node)
     }
 }
