@@ -7,7 +7,7 @@ use iam_writer::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::uuid;
 
-#[sqlx::test(migrations = "../migrations", fixtures("nodes", "devices"))]
+#[sqlx::test(migrations = "../migrations", fixtures("nodes"))]
 async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let _non_existent_id = &uuid!("00000000-0000-0000-0000-000000000009");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;

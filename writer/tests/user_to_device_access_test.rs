@@ -2,7 +2,7 @@ mod common;
 use common::*;
 use iam_reader::IamReader;
 use iam_writer::db::{
-    devices::Device,
+    devices::DeviceRequest,
     grants::{NewGrant, Role},
     nodes::NewNode,
     users::NewUser,
@@ -38,7 +38,7 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
 
     // Move Device to Sub Division.
     writer
-        .move_device(&Device {
+        .move_device(&DeviceRequest {
             device_id: fixtures::device::DEV_1001.to_owned(),
             node_id: node.id,
         })

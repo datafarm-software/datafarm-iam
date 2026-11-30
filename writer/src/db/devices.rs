@@ -37,4 +37,27 @@ impl IamWriter {
                 other => Error::Database(other),
             })
     }
+
+    pub async fn insert_device(&self, device: &DeviceRequest) -> Result<Device, Error> {
+        sqlx::query_as::<_, Device>(
+            "INSERT INTO iam.devices (device_id, node_id) VALUES ($1, $2) RETURNING *",
+        )
+        .bind(&device.device_id)
+        .bind(device.node_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::Database(db) if db.is_unique_violation() => {
+                Error::Conflict("this device already exists")
+            }
+            sqlx::Error::Database(db)
+                if db.is_foreign_key_violation()
+                    && db.constraint() == Some("users_home_node_id_fkey") =>
+            {
+                Error::NotFound
+            }
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })
+    }
 }
