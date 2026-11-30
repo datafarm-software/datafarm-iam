@@ -78,58 +78,56 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         matches!(err, Error::Conflict(_)),
         "expected conflict, got {err:?}"
     );
-    {
-        //Update
-        let u_node = writer
-            .update_node(&UpdateNode {
-                id: &node.id,
-                name: "New Name".to_owned(),
-                tags: vec!["new-tag".to_owned()],
-            })
-            .await
-            .expect("update should return node");
-        assert_eq!(u_node.name, "New Name".to_owned());
-        assert_eq!(u_node.tags, vec!["new-tag".to_owned()]);
-        let move_node = writer
-            .move_node(&MoveNode {
-                id: &node.id,
-                parent_id: &fixtures::node::CLIENT_B,
-            })
-            .await
-            .expect("move should return node");
-        assert_eq!(move_node.parent_id.clone(), Some(fixtures::node::CLIENT_B));
-        assert_eq!(
-            &move_node.path,
-            &fixtures::ltree_path(&[
-                fixtures::node::DATAFARM,
-                fixtures::node::COMPANY_A,
-                fixtures::node::CLIENT_B,
-                node.id,
-            ])
-        );
-        let err = writer
-            .move_node(&MoveNode {
-                id: &get_node.id,
-                parent_id: &move_node.id,
-            })
-            .await
-            .expect_err("move into own subtree should return err");
-        assert!(
-            matches!(err, Error::Conflict(_)),
-            "expected Conflict, got: {err:?}"
-        );
-        let err = writer
-            .move_node(&MoveNode {
-                id: non_existent_node,
-                parent_id: &move_node.id,
-            })
-            .await
-            .expect_err("move into non existent node should return err");
-        assert!(
-            matches!(err, Error::NotFound),
-            "expected Not Found, got: {err:?}"
-        )
-    }
+    //Update
+    let u_node = writer
+        .update_node(&UpdateNode {
+            id: &node.id,
+            name: "New Name".to_owned(),
+            tags: vec!["new-tag".to_owned()],
+        })
+        .await
+        .expect("update should return node");
+    assert_eq!(u_node.name, "New Name".to_owned());
+    assert_eq!(u_node.tags, vec!["new-tag".to_owned()]);
+    let move_node = writer
+        .move_node(&MoveNode {
+            id: &node.id,
+            parent_id: &fixtures::node::CLIENT_B,
+        })
+        .await
+        .expect("move should return node");
+    assert_eq!(move_node.parent_id.clone(), Some(fixtures::node::CLIENT_B));
+    assert_eq!(
+        &move_node.path,
+        &fixtures::ltree_path(&[
+            fixtures::node::DATAFARM,
+            fixtures::node::COMPANY_A,
+            fixtures::node::CLIENT_B,
+            node.id,
+        ])
+    );
+    let err = writer
+        .move_node(&MoveNode {
+            id: &get_node.id,
+            parent_id: &move_node.id,
+        })
+        .await
+        .expect_err("move into own subtree should return err");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected Conflict, got: {err:?}"
+    );
+    let err = writer
+        .move_node(&MoveNode {
+            id: non_existent_node,
+            parent_id: &move_node.id,
+        })
+        .await
+        .expect_err("move into non existent node should return err");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected Not Found, got: {err:?}"
+    );
     Ok(())
 }
 
