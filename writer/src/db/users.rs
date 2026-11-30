@@ -43,17 +43,20 @@ pub struct User {
 }
 
 impl IamWriter {
-    pub async fn insert_user(&self, u: &NewUser) -> Result<Uuid, Error> {
-        let user_id = sqlx::query_scalar(
+    pub async fn insert_user(&self, u: &NewUser) -> Result<User, Error> {
+        sqlx::query_as::<_, User>(
             "INSERT INTO iam.users (keycloak_sub, email, home_node_id)\
-        VALUES ($1, $2, $3) RETURNING id",
+        VALUES ($1, $2, $3) RETURNING *",
         )
         .bind(&u.keycloak_sub)
         .bind(&u.email)
         .bind(u.home_node_id)
         .fetch_one(&self.pool)
-        .await?;
-        Ok(user_id)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })
     }
 
     pub async fn get_user(&self, user_id: &Uuid) -> Result<User, Error> {
@@ -68,23 +71,27 @@ impl IamWriter {
         Ok(user)
     }
 
-    pub async fn update_user(&self, u: &UpdateUser<'_>) -> Result<(), Error> {
-        sqlx::query(
+    pub async fn update_user(&self, u: &UpdateUser<'_>) -> Result<User, Error> {
+        sqlx::query_as::<_, User>(
             "UPDATE iam.users
             SET keycloak_sub = COALESCE($2, keycloak_sub),
                 email        = COALESCE($3, email),
                 home_node_id = COALESCE($4, home_node_id),
                 status       = COALESCE($5, status)
-            WHERE id = $1",
+            WHERE id = $1
+            RETURNING *",
         )
         .bind(u.id)
         .bind(&u.keycloak_sub)
         .bind(&u.email)
         .bind(u.home_node_id)
         .bind(u.status)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })
     }
 
     pub async fn deactivate_user(&self, user_id: &Uuid) -> Result<User, Error> {

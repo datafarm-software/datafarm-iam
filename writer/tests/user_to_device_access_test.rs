@@ -28,7 +28,7 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
         .await
         .expect("insert should return node id");
     // Create Sub Division's user
-    let user_id = writer
+    let user = writer
         .insert_user(&NewUser {
             keycloak_sub: sub_division::user::DAN_SUB.to_owned(),
             email: sub_division::user::DAN_EMAIL.to_owned(),
@@ -58,7 +58,7 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
         assert_eq!(device_ids, vec![fixtures::device::DEV_1001]);
     }
     {
-        let device_ids: Vec<String> = reader.accessible_devices(user_id).await?;
+        let device_ids: Vec<String> = reader.accessible_devices(user.id).await?;
         assert!(
             device_ids.is_empty(),
             "expected no accessible devices, got {device_ids:?}"
@@ -67,7 +67,7 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
     // Grant Dan access to Sub Division devices
     writer
         .grant_user_access(&NewGrant {
-            user_id: &user_id,
+            user_id: &user.id,
             node_id: &node.id,
             role: Role::Member,
             granted_by: Some(&fixtures::user::DF_USER),
@@ -76,7 +76,7 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
         .await?;
     {
         // Assert Dan now has access
-        let device_ids: Vec<String> = reader.accessible_devices(user_id).await?;
+        let device_ids: Vec<String> = reader.accessible_devices(user.id).await?;
         assert_eq!(device_ids, vec![fixtures::device::DEV_1001]);
     }
     {
