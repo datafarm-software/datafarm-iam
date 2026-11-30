@@ -57,11 +57,11 @@ pub struct Grant {
 }
 
 impl IamWriter {
-    pub async fn grant_user_access(&self, g: &NewGrant<'_>) -> Result<Uuid, Error> {
-        sqlx::query_scalar(
+    pub async fn grant_user_access(&self, g: &NewGrant<'_>) -> Result<Grant, Error> {
+        sqlx::query_as::<_, Grant>(
             "INSERT INTO iam.grants (user_id, node_id, role, granted_by)\
         VALUES ($1, $2, $3, $4)
-        RETURNING id",
+        RETURNING *",
         )
         .bind(g.user_id)
         .bind(g.node_id)
@@ -121,21 +121,21 @@ impl IamWriter {
         }
     }
 
-    pub async fn update_grant(&self, grant: &UpdateGrant<'_>) -> Result<(), Error> {
-        let response = sqlx::query(
+    pub async fn update_grant(&self, grant: &UpdateGrant<'_>) -> Result<Grant, Error> {
+        sqlx::query_as::<_, Grant>(
             "UPDATE iam.grants
             SET expires_at = $1
-            WHERE id = $2",
+            WHERE id = $2
+            RETURNING *",
         )
         .bind(grant.expires_at)
         .bind(grant.id)
-        .execute(&self.pool)
-        .await?;
-        match response.rows_affected() {
-            0 => Err(Error::NotFound),
-            1 => Ok(()),
-            _ => Err(Error::Conflict("updated more than 1 grant")),
-        }
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })
     }
 
     pub async fn revoke_grant(&self, grant_id: &Uuid) -> Result<Grant, Error> {
