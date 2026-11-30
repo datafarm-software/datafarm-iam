@@ -64,6 +64,20 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
                 node.id,
             ])
         );
+        //Unknown parent_id returns Not Found
+        let err = writer
+            .insert_node(&NewNode {
+                parent_id: Some(fixtures::node::CLIENT_B),
+                name: "Some New Name".to_owned(),
+                tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
+                keycloak_org_id: Some("org id".to_owned()),
+            })
+            .await
+            .expect_err("duplicate org id should return err");
+        assert!(
+            matches!(err, Error::Conflict(_)),
+            "expected conflict, got {err:?}"
+        );
     }
     {
         //Update
@@ -77,23 +91,23 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
             .expect("update should return node");
         assert_eq!(u_node.name, "New Name".to_owned());
         assert_eq!(u_node.tags, vec!["new-tag".to_owned()]);
+        let move_node = writer
+            .move_node(&MoveNode {
+                id: &node.id,
+                parent_id: &fixtures::node::CLIENT_B,
+            })
+            .await
+            .expect("move should return node");
+        assert_eq!(
+            &move_node.path,
+            &fixtures::ltree_path(&[
+                fixtures::node::DATAFARM,
+                fixtures::node::COMPANY_A,
+                fixtures::node::CLIENT_B,
+                node.id,
+            ])
+        );
     }
-    let path = writer
-        .move_node(&MoveNode {
-            id: &node.id,
-            parent_id: &fixtures::node::CLIENT_B,
-        })
-        .await
-        .expect("move should return new path");
-    assert_eq!(
-        path,
-        fixtures::ltree_path(&[
-            fixtures::node::DATAFARM,
-            fixtures::node::COMPANY_A,
-            fixtures::node::CLIENT_B,
-            node.id,
-        ])
-    );
     Ok(())
 }
 

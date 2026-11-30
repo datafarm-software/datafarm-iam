@@ -85,20 +85,21 @@ impl IamWriter {
         Ok(node)
     }
 
-    pub async fn move_node(&self, n: &MoveNode<'_>) -> Result<String, Error> {
+    pub async fn move_node(&self, n: &MoveNode<'_>) -> Result<Node, Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT iam.move_node($1, $2)")
             .bind(n.id)
             .bind(n.parent_id)
             .fetch_one(tx.as_mut())
             .await?;
-        let path = sqlx::query_scalar("SELECT path::text AS path FROM iam.nodes WHERE id=$1")
-            .bind(n.id)
-            .fetch_one(tx.as_mut())
-            .await?;
+        let node =
+            sqlx::query_as::<_, Node>("SELECT *, path::text AS path FROM iam.nodes WHERE id=$1")
+                .bind(n.id)
+                .fetch_one(tx.as_mut())
+                .await?;
         let _res = tx.commit().await;
         // TODO: insert the 'node.move' audit row here, through tx.as_mut()
-        Ok(path)
+        Ok(node)
     }
 
     pub async fn get_node(&self, node_id: &Uuid) -> Result<Node, Error> {
