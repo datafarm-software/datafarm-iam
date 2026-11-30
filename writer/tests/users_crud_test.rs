@@ -65,24 +65,77 @@ async fn test_crud_user(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         "expected not found error, got: {err:?}",
     );
     //Retrieve
-    let user = writer.get_user(&user.id).await.expect("user should exist");
-    assert_eq!(&user.id, &user.id);
-    assert_eq!(user.keycloak_sub, sub_division::user::DAN_SUB);
-    assert_eq!(user.email, sub_division::user::DAN_EMAIL);
-    assert_eq!(user.home_node_id, fixtures::node::CLIENT_A);
-    assert_eq!(user.status, UserStatus::Active);
+    let get_user = writer.get_user(&user.id).await.expect("user should exist");
+    assert_eq!(&get_user.id, &user.id);
+    assert_eq!(get_user.keycloak_sub, sub_division::user::DAN_SUB);
+    assert_eq!(get_user.email, sub_division::user::DAN_EMAIL);
+    assert_eq!(get_user.home_node_id, fixtures::node::CLIENT_A);
+    assert_eq!(get_user.status, UserStatus::Active);
     assert!(user.created_at > DateTime::UNIX_EPOCH);
     //Update
-    let _user = writer
+    let u_user = writer
         .update_user(&UpdateUser {
             id: &user.id,
             keycloak_sub: None,
-            email: Some(fixtures::user::TOM_EMAIL.to_owned()),
+            email: Some("new email".to_owned()),
             home_node_id: None,
             status: None,
         })
         .await
         .expect("update should return user if succeeded");
+    assert_eq!(&u_user.id, &user.id);
+    assert_eq!(u_user.keycloak_sub, sub_division::user::DAN_SUB);
+    assert_eq!(u_user.email, "new email".to_owned());
+    assert_eq!(u_user.home_node_id, fixtures::node::CLIENT_A);
+    assert_eq!(u_user.status, UserStatus::Active);
+    assert!(user.created_at > DateTime::UNIX_EPOCH);
+
+    let u_user = writer
+        .update_user(&UpdateUser {
+            id: &user.id,
+            keycloak_sub: None,
+            email: None,
+            home_node_id: Some(fixtures::node::CLIENT_B),
+            status: None,
+        })
+        .await
+        .expect("update should return user if succeeded");
+    assert_eq!(&u_user.id, &user.id);
+    assert_eq!(u_user.keycloak_sub, sub_division::user::DAN_SUB);
+    assert_eq!(u_user.email, "new email".to_owned());
+    assert_eq!(u_user.home_node_id, fixtures::node::CLIENT_B);
+    assert_eq!(u_user.status, UserStatus::Active);
+    assert!(user.created_at > DateTime::UNIX_EPOCH);
+    //Update to unknown home node id throws Not Found
+    let err = writer
+        .update_user(&UpdateUser {
+            id: &u_user.id,
+            keycloak_sub: None,
+            email: None,
+            home_node_id: Some(unknown_id),
+            status: None,
+        })
+        .await
+        .expect_err("unknown home id should throw error");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected not found error, got: {err:?}",
+    );
+    //Update to unknown user id throws Not Found
+    let err = writer
+        .update_user(&UpdateUser {
+            id: &unknown_id,
+            keycloak_sub: None,
+            email: Some("new email".to_owned()),
+            home_node_id: Some(fixtures::node::CLIENT_A),
+            status: None,
+        })
+        .await
+        .expect_err("unknown user id should throw error");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected not found error, got: {err:?}",
+    );
     //Deactivate user
     let deactivated_user = writer
         .deactivate_user(&user.id)
