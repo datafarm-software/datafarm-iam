@@ -90,4 +90,20 @@ impl IamWriter {
                 other => Error::Database(other),
             })
     }
+
+    pub async fn get_node_devices(&self, node_id: &Uuid) -> Result<Vec<Device>, Error> {
+        let devices = sqlx::query_as::<_, Device>("SELECT * FROM iam.devices WHERE node_id = $1")
+            .bind(node_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| match e {
+                sqlx::Error::RowNotFound => Error::NotFound,
+                other => Error::Database(other),
+            })?;
+        if devices.is_empty() {
+            Err(Error::NotFound)
+        } else {
+            Ok(devices)
+        }
+    }
 }

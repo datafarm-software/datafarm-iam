@@ -7,7 +7,10 @@ use iam_writer::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::uuid;
 
-#[sqlx::test(migrations = "../migrations", fixtures("nodes", "grants"))]
+#[sqlx::test(
+    migrations = "../migrations",
+    fixtures("nodes", "users", "grants", "devices")
+)]
 async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let non_existent_id = uuid!("00000000-0000-0000-0000-000000000009");
     let new_device_id = "new device".to_owned();
@@ -108,5 +111,13 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
         .expect("valid listing should return vec of devices");
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].device_id, fixtures::device::DEV_1001);
+    let err = writer
+        .get_node_devices(&non_existent_id)
+        .await
+        .expect_err("get devices on non existent node id should return err");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected not found error, got: {err:?}"
+    );
     Ok(())
 }
