@@ -43,6 +43,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
         matches!(err, Error::Conflict(_)),
         "expected conflict error, got: {err:?}"
     );
+    //UPDATE
     let moved_device = writer
         .move_device(&MoveDevice {
             device_id: fixtures::device::DEV_1001.to_owned(),
@@ -71,6 +72,22 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
         })
         .await
         .expect_err("move device to unknown node throws error");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected not found error, got: {err:?}"
+    );
+    //DELETE
+    let device = writer
+        .delete_device(&moved_device.device_id)
+        .await
+        .expect("delete should return device");
+    assert_eq!(moved_device.created_at, device.created_at);
+    assert_eq!(moved_device.node_id, fixtures::node::COMPANY_A);
+    assert_eq!(moved_device.device_id, fixtures::device::DEV_1001);
+    let device = writer
+        .delete_device(&moved_device.device_id)
+        .await
+        .expect_err("delete on non existent should return error");
     assert!(
         matches!(err, Error::NotFound),
         "expected not found error, got: {err:?}"
