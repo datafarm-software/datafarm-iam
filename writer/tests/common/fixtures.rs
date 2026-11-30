@@ -1,12 +1,12 @@
 //! Shared test constants. Every value here mirrors a row in `fixtures/*.sql`.
 //! If you change a fixture, change it here too (and vice versa).
 //!
-//! Fixture load order: nodes -> users -> grants -> devices -> node_deletions_client_b
+//! Fixture load order: nodes -> users -> grants -> devices -> node_deletions
 //!   #[sqlx::test(fixtures("nodes", "users", "grants", "devices"))]
 //!
-//! `node_deletions_client_b` is only needed by the delete tests, and depends on the four
+//! `node_deletions` is only needed by the delete tests, and depends on the four
 //! base fixtures before it:
-//!   #[sqlx::test(fixtures("nodes", "users", "grants", "devices", "node_deletions_client_b"))]
+//!   #[sqlx::test(fixtures("nodes", "users", "grants", "devices", "node_deletions"))]
 
 #![allow(dead_code)]
 
@@ -36,7 +36,7 @@ pub mod node {
     pub const CLIENT_B_ORG: &str = "seed-org-clientb";
 
     // -----------------------------------------------------------------
-    // Delete scenarios (fixture: node_deletions_client_b), all children of CLIENT_B.
+    // Delete scenarios (fixture: node_deletions), all children of CLIENT_B.
     // Each node is blocked from deletion by exactly one thing.
     //
     //   CLIENT_B
@@ -69,7 +69,7 @@ pub mod user {
     pub const DF_USER: Uuid = uuid!("10000000-0000-0000-0000-000000000001");
     pub const BOB: Uuid = uuid!("10000000-0000-0000-0000-000000000002");
     pub const TOM: Uuid = uuid!("10000000-0000-0000-0000-000000000003");
-    /// Only present with the node_deletions_client_b fixture.
+    /// Only present with the node_deletions fixture.
     pub const DEL_HOMED: Uuid = uuid!("10000000-0000-0000-0000-000000000004");
 
     pub const DF_USER_SUB: &str = "seed-sub-df";
@@ -91,7 +91,7 @@ pub mod user {
 
 pub mod device {
     pub const DEV_1001: &str = "dev-1001"; // placed on ClientA
-    /// Only present with the node_deletions_client_b fixture.
+    /// Only present with the node_deletions fixture.
     pub const DEV_DEL_1: &str = "dev-del-1"; // placed on DEL_BLOCKED_BY_DEVICE
 }
 

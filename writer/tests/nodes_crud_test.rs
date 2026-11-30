@@ -6,7 +6,7 @@ use iam_writer::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::uuid;
 
-#[sqlx::test(migrations = "../migrations", fixtures("nodes"))]
+#[sqlx::test(migrations = "../migrations", fixtures("nodes, nodes_delete"))]
 async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let non_existent_node = &uuid!("12340000-0000-0000-0000-000000000001");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
@@ -128,6 +128,44 @@ async fn test_crud_node(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         matches!(err, Error::NotFound),
         "expected Not Found, got: {err:?}"
     );
+    //Delete
+    let err = writer
+        .delete_node(&fixtures::node::DEL_BLOCKED_BY_CHILD)
+        .await
+        .expect_err("delete should be blocked by child and throw error");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected conflict, got: {err:?}"
+    );
+    let err = writer
+        .delete_node(&fixtures::node::DEL_BLOCKED_BY_DEVICE)
+        .await
+        .expect_err("delete should be blocked by device and throw error");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected conflict, got: {err:?}"
+    );
+    let err = writer
+        .delete_node(&fixtures::node::DEL_BLOCKED_BY_GRANT)
+        .await
+        .expect_err("delete should be blocked by grant and throw error");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected conflict, got: {err:?}"
+    );
+    let err = writer
+        .delete_node(&fixtures::node::DEL_BLOCKED_BY_USER)
+        .await
+        .expect_err("delete should be blocked by user and throw error");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected conflict, got: {err:?}"
+    );
+    let del_node = writer
+        .delete_node(&fixtures::node::DEL_EMPTY)
+        .await
+        .expect("successful delete should return node");
+    assert_eq!(del_node.name, fixtures::node::DEL_EMPTY_NAME);
     Ok(())
 }
 
