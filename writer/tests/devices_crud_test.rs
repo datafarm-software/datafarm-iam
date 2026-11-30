@@ -84,7 +84,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
     assert_eq!(moved_device.created_at, device.created_at);
     assert_eq!(moved_device.node_id, fixtures::node::COMPANY_A);
     assert_eq!(moved_device.device_id, fixtures::device::DEV_1001);
-    let device = writer
+    let err = writer
         .delete_device(&moved_device.device_id)
         .await
         .expect_err("delete on non existent should return error");

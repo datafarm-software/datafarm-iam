@@ -79,4 +79,15 @@ impl IamWriter {
             other => Error::Database(other),
         })
     }
+
+    pub async fn delete_device(&self, device_id: &str) -> Result<Device, Error> {
+        sqlx::query_as::<_, Device>("DELETE FROM iam.devices WHERE device_id = $1 RETURNING *")
+            .bind(device_id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| match e {
+                sqlx::Error::RowNotFound => Error::NotFound,
+                other => Error::Database(other),
+            })
+    }
 }
