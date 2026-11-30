@@ -92,18 +92,27 @@ impl IamWriter {
     }
 
     pub async fn get_node_devices(&self, node_id: &Uuid) -> Result<Vec<Device>, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(tx.as_mut())
+            .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM iam.nodes WHERE id = $1)")
+                .bind(node_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+        if !exists {
+            return Err(Error::NotFound);
+        }
         let devices = sqlx::query_as::<_, Device>("SELECT * FROM iam.devices WHERE node_id = $1")
             .bind(node_id)
-            .fetch_all(&self.pool)
+            .fetch_all(tx.as_mut())
             .await
             .map_err(|e| match e {
                 sqlx::Error::RowNotFound => Error::NotFound,
                 other => Error::Database(other),
             })?;
-        if devices.is_empty() {
-            Err(Error::NotFound)
-        } else {
-            Ok(devices)
-        }
+        let _res = tx.commit();
+        Ok(devices)
     }
 }
