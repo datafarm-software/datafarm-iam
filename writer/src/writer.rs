@@ -1,4 +1,3 @@
-use crate::db::devices::Device;
 use crate::error::Error;
 use sqlx::{Connection, PgPool};
 
