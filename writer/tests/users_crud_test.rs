@@ -94,7 +94,7 @@ async fn test_crud_user(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         .update_user(&UpdateUser {
             id: &user.id,
             keycloak_sub: None,
-            email: None,
+            email: Some(fixtures::user::TOM_EMAIL.to_owned()),
             home_node_id: Some(fixtures::node::CLIENT_B),
             status: None,
         })
@@ -102,7 +102,7 @@ async fn test_crud_user(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         .expect("update should return user if succeeded");
     assert_eq!(&u_user.id, &user.id);
     assert_eq!(u_user.keycloak_sub, sub_division::user::DAN_SUB);
-    assert_eq!(u_user.email, "new email".to_owned());
+    assert_eq!(u_user.email, fixtures::user::TOM_EMAIL);
     assert_eq!(u_user.home_node_id, fixtures::node::CLIENT_B);
     assert_eq!(u_user.status, UserStatus::Active);
     assert!(user.created_at > DateTime::UNIX_EPOCH);
@@ -126,7 +126,7 @@ async fn test_crud_user(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
         .update_user(&UpdateUser {
             id: &unknown_id,
             keycloak_sub: None,
-            email: Some("new email".to_owned()),
+            email: Some(fixtures::user::TOM_EMAIL.to_owned()),
             home_node_id: Some(fixtures::node::CLIENT_A),
             status: None,
         })
@@ -144,7 +144,7 @@ async fn test_crud_user(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> 
     assert_eq!(&deactivated_user.id, &user.id);
     assert_eq!(deactivated_user.keycloak_sub, sub_division::user::DAN_SUB);
     assert_eq!(deactivated_user.email, fixtures::user::TOM_EMAIL);
-    assert_eq!(deactivated_user.home_node_id, fixtures::node::CLIENT_A);
+    assert_eq!(deactivated_user.home_node_id, fixtures::node::CLIENT_B);
     assert_eq!(deactivated_user.status, UserStatus::Disabled);
     Ok(())
 }
