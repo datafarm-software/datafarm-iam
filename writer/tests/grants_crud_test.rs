@@ -12,12 +12,12 @@ use uuid::uuid;
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let non_existent_grant_id = &uuid!("00000000-0000-0000-0000-000000000009");
+    let non_existent_id = &uuid!("00000000-0000-0000-0000-000000000009");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     //Retrieve non existent returns Not Found
     // Non Existent User
     let err = writer
-        .get_user_grants(non_existent_grant_id)
+        .get_user_grants(non_existent_id)
         .await
         .expect_err("should throw error not found");
     assert!(
@@ -55,6 +55,52 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .await
         .expect("create should return grant");
     //Duplication returns Conflict
+    let err = writer
+        .grant_user_access(&NewGrant {
+            user_id: &fixtures::user::TOM,
+            node_id: &fixtures::node::CLIENT_B,
+            role: Role::Member,
+            granted_by: Some(&fixtures::user::DF_USER),
+            expires_at: None,
+        })
+        .await
+        .expect_err("duplicate grant should throw conflict");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected a conflict error, got: {err:?}"
+    );
+    // Unknown node returns NotFound
+    let err = writer
+        .grant_user_access(&NewGrant {
+            user_id: &fixtures::user::TOM,
+            node_id: non_existent_id,
+            role: Role::Member,
+            granted_by: Some(&fixtures::user::DF_USER),
+            expires_at: None,
+        })
+        .await
+        .expect_err("unknown node should throw error");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected a not found error, got: {err:?}"
+    );
+    // Unknown user returns NotFound
+    let err = writer
+        .grant_user_access(&NewGrant {
+            user_id: non_existent_id,
+            node_id: &fixtures::node::CLIENT_B,
+            role: Role::Member,
+            granted_by: Some(&fixtures::user::DF_USER),
+            expires_at: None,
+        })
+        .await
+        .expect_err("unknown user id should throw error");
+    assert!(
+        matches!(err, Error::NotFound),
+        "expected a not found error, got: {err:?}"
+    );
+
+    //Non existent granted_by returns Not Found
     let err = writer
         .grant_user_access(&NewGrant {
             user_id: &fixtures::user::TOM,
@@ -113,7 +159,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     let err = writer
         .update_grant(&UpdateGrant {
-            id: non_existent_grant_id,
+            id: non_existent_id,
             expires_at: None,
         })
         .await
@@ -125,7 +171,7 @@ async fn test_crud_grant(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     //Delete = Revoke
     let err = writer
-        .revoke_grant(non_existent_grant_id)
+        .revoke_grant(non_existent_id)
         .await
         .expect_err("revoke on non existent should return error");
     assert!(
