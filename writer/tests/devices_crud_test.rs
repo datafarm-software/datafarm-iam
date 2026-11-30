@@ -7,9 +7,10 @@ use iam_writer::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::uuid;
 
-#[sqlx::test(migrations = "../migrations", fixtures("nodes"))]
+#[sqlx::test(migrations = "../migrations", fixtures("nodes", "grants"))]
 async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let non_existent_id = uuid!("00000000-0000-0000-0000-000000000009");
+    let new_device_id = "new device".to_owned();
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     //Get non existent device returns NotFound
     let err = writer
@@ -23,18 +24,18 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
     //Create
     let device = writer
         .insert_device(&DeviceRequest {
-            device_id: fixtures::device::DEV_1001.to_owned(),
+            device_id: new_device_id.clone(),
             node_id: fixtures::node::CLIENT_A,
         })
         .await
         .expect("insert should return device");
-    assert_eq!(device.device_id, fixtures::device::DEV_1001);
+    assert_eq!(&device.device_id, &new_device_id);
     assert_eq!(device.node_id, fixtures::node::CLIENT_A);
     assert!(device.created_at > DateTime::UNIX_EPOCH);
     //No duplicate devices. Not even on different nodes
     let err = writer
         .insert_device(&DeviceRequest {
-            device_id: fixtures::device::DEV_1001.to_owned(),
+            device_id: new_device_id.clone(),
             node_id: fixtures::node::CLIENT_B,
         })
         .await
@@ -46,7 +47,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
     //UPDATE
     let moved_device = writer
         .move_device(&MoveDevice {
-            device_id: fixtures::device::DEV_1001.to_owned(),
+            device_id: new_device_id.clone(),
             node_id: fixtures::node::COMPANY_A,
         })
         .await
@@ -83,7 +84,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
         .expect("delete should return device");
     assert_eq!(moved_device.created_at, device.created_at);
     assert_eq!(moved_device.node_id, fixtures::node::COMPANY_A);
-    assert_eq!(moved_device.device_id, fixtures::device::DEV_1001);
+    assert_eq!(moved_device.device_id, new_device_id.clone());
     let err = writer
         .delete_device(&moved_device.device_id)
         .await
@@ -92,5 +93,20 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
         matches!(err, Error::NotFound),
         "expected not found error, got: {err:?}"
     );
+    //Add 2nd device back, for demonstrating listing behaviour. To follow
+    writer
+        .insert_device(&DeviceRequest {
+            device_id: new_device_id.clone(),
+            node_id: fixtures::node::COMPANY_A,
+        })
+        .await
+        .expect("insert should return device");
+    //Listing contains all devices direct to node, no subtree
+    let devices = writer
+        .get_node_devices(&fixtures::node::CLIENT_A)
+        .await
+        .expect("valid listing should return vec of devices");
+    assert_eq!(devices.len(), 1);
+    assert_eq!(devices[0].device_id, fixtures::device::DEV_1001);
     Ok(())
 }
