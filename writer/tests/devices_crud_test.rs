@@ -1,4 +1,7 @@
 mod common;
+use crate::common::fixtures;
+use chrono::DateTime;
+use iam_writer::db::devices::DeviceRequest;
 use iam_writer::error::Error;
 use iam_writer::writer::IamWriter;
 use sqlx::PgPool;
@@ -16,6 +19,29 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
     assert!(
         matches!(err, Error::NotFound),
         "expected not found error, got: {err:?}"
+    );
+    //Create
+    let device = writer
+        .insert_device(&DeviceRequest {
+            device_id: fixtures::device::DEV_1001.to_owned(),
+            node_id: fixtures::node::CLIENT_A,
+        })
+        .await
+        .expect("insert should return device");
+    assert_eq!(device.device_id, fixtures::device::DEV_1001);
+    assert_eq!(device.node_id, fixtures::node::CLIENT_A);
+    assert!(device.created_at > DateTime::UNIX_EPOCH);
+    //No duplicate devices. Not even on different nodes
+    let err = writer
+        .insert_device(&DeviceRequest {
+            device_id: fixtures::device::DEV_1001.to_owned(),
+            node_id: fixtures::node::CLIENT_B,
+        })
+        .await
+        .expect_err("insert duplicate device should return error");
+    assert!(
+        matches!(err, Error::Conflict(_)),
+        "expected conflict error, got: {err:?}"
     );
     Ok(())
 }
