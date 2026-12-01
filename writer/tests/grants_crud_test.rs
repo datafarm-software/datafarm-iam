@@ -1,6 +1,7 @@
 mod common;
 use chrono::{DateTime, NaiveDate, Utc};
 use common::*;
+use iam_writer::db::audit::AuditContext;
 use iam_writer::db::grants::{NewGrant, Role, UpdateGrant};
 use iam_writer::error::Error;
 use iam_writer::writer::IamWriter;
@@ -14,6 +15,7 @@ use uuid::uuid;
 async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let non_existent_id = &uuid!("00000000-0000-0000-0000-000000000009");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let ctx = AuditContext::system();
     //Retrieve non existent returns Not Found
     // Non Existent User
     let err = writer
@@ -45,24 +47,30 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
 
     //Create
     let grant = writer
-        .grant_user_access(&NewGrant {
-            user_id: &fixtures::user::TOM,
-            node_id: &fixtures::node::CLIENT_B,
-            role: Role::Member,
-            granted_by: Some(&fixtures::user::DF_USER),
-            expires_at: None,
-        })
+        .grant_user_access(
+            &ctx,
+            &NewGrant {
+                user_id: &fixtures::user::TOM,
+                node_id: &fixtures::node::CLIENT_B,
+                role: Role::Member,
+                granted_by: Some(&fixtures::user::DF_USER),
+                expires_at: None,
+            },
+        )
         .await
         .expect("create should return grant");
     //Duplication returns Conflict
     let err = writer
-        .grant_user_access(&NewGrant {
-            user_id: &fixtures::user::TOM,
-            node_id: &fixtures::node::CLIENT_B,
-            role: Role::Member,
-            granted_by: Some(&fixtures::user::DF_USER),
-            expires_at: None,
-        })
+        .grant_user_access(
+            &ctx,
+            &NewGrant {
+                user_id: &fixtures::user::TOM,
+                node_id: &fixtures::node::CLIENT_B,
+                role: Role::Member,
+                granted_by: Some(&fixtures::user::DF_USER),
+                expires_at: None,
+            },
+        )
         .await
         .expect_err("duplicate grant should throw conflict");
     assert!(
@@ -71,13 +79,16 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     );
     // Unknown node returns NotFound
     let err = writer
-        .grant_user_access(&NewGrant {
-            user_id: &fixtures::user::TOM,
-            node_id: non_existent_id,
-            role: Role::Member,
-            granted_by: Some(&fixtures::user::DF_USER),
-            expires_at: None,
-        })
+        .grant_user_access(
+            &ctx,
+            &NewGrant {
+                user_id: &fixtures::user::TOM,
+                node_id: non_existent_id,
+                role: Role::Member,
+                granted_by: Some(&fixtures::user::DF_USER),
+                expires_at: None,
+            },
+        )
         .await
         .expect_err("unknown node should throw error");
     assert!(
@@ -86,13 +97,16 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     );
     // Unknown user returns NotFound
     let err = writer
-        .grant_user_access(&NewGrant {
-            user_id: non_existent_id,
-            node_id: &fixtures::node::CLIENT_B,
-            role: Role::Member,
-            granted_by: Some(&fixtures::user::DF_USER),
-            expires_at: None,
-        })
+        .grant_user_access(
+            &ctx,
+            &NewGrant {
+                user_id: non_existent_id,
+                node_id: &fixtures::node::CLIENT_B,
+                role: Role::Member,
+                granted_by: Some(&fixtures::user::DF_USER),
+                expires_at: None,
+            },
+        )
         .await
         .expect_err("unknown user id should throw error");
     assert!(
@@ -134,18 +148,24 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .expect("Invalid time");
     let expiry_date: DateTime<Utc> = naive_dt.and_utc();
     let _grant = writer
-        .update_grant(&UpdateGrant {
-            id: &grant.id,
-            expires_at: Some(&expiry_date),
-        })
+        .update_grant(
+            &ctx,
+            &UpdateGrant {
+                id: &grant.id,
+                expires_at: Some(&expiry_date),
+            },
+        )
         .await
         .expect("update on existing grant should return grant");
 
     let err = writer
-        .update_grant(&UpdateGrant {
-            id: non_existent_id,
-            expires_at: None,
-        })
+        .update_grant(
+            &ctx,
+            &UpdateGrant {
+                id: non_existent_id,
+                expires_at: None,
+            },
+        )
         .await
         .expect_err("update on non existent grant should return error");
     assert!(
@@ -155,7 +175,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
 
     //Delete = Revoke
     let err = writer
-        .revoke_grant(non_existent_id)
+        .revoke_grant(&ctx, non_existent_id)
         .await
         .expect_err("revoke on non existent should return error");
     assert!(
@@ -164,7 +184,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     );
 
     let grant = writer
-        .revoke_grant(&grant.id)
+        .revoke_grant(&ctx, &grant.id)
         .await
         .expect("revoke should return grant");
     assert_eq!(grant.user_id, fixtures::user::TOM);
@@ -174,7 +194,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     assert_eq!(grant.expires_at, Some(expiry_date));
     //Revoke on already revoked returns Conflict
     let err = writer
-        .revoke_grant(&grant.id)
+        .revoke_grant(&ctx, &grant.id)
         .await
         .expect_err("revoke on already revoked should return error");
     assert!(
@@ -189,13 +209,16 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     assert_eq!(user_grants.len(), 1);
     // Grant on same parameters as previously revoked grant should return a new grant
     let new_grant = writer
-        .grant_user_access(&NewGrant {
-            user_id: &fixtures::user::TOM,
-            node_id: &fixtures::node::CLIENT_B,
-            role: Role::Member,
-            granted_by: Some(&fixtures::user::DF_USER),
-            expires_at: None,
-        })
+        .grant_user_access(
+            &ctx,
+            &NewGrant {
+                user_id: &fixtures::user::TOM,
+                node_id: &fixtures::node::CLIENT_B,
+                role: Role::Member,
+                granted_by: Some(&fixtures::user::DF_USER),
+                expires_at: None,
+            },
+        )
         .await
         .expect("create should return grant");
     assert_ne!(grant.id, new_grant.id);
@@ -205,5 +228,26 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .await
         .expect("should return vec grants");
     assert_eq!(user_grants.len(), 3);
+    //A grant created with an expiry stores it
+    let expiring = writer
+        .grant_user_access(
+            &ctx,
+            &NewGrant {
+                user_id: &fixtures::user::TOM,
+                node_id: &fixtures::node::CLIENT_B,
+                role: Role::Manager,
+                granted_by: Some(&fixtures::user::DF_USER),
+                expires_at: Some(expiry_date),
+            },
+        )
+        .await
+        .expect("create with expiry should return grant");
+    assert_eq!(expiring.expires_at, Some(expiry_date));
+    //Active-only node listing excludes the revoked grant: member (new) + manager
+    let node_grants = writer
+        .get_node_grants(&fixtures::node::CLIENT_B, true)
+        .await
+        .expect("should return vec grants");
+    assert_eq!(node_grants.len(), 2);
     Ok(())
 }

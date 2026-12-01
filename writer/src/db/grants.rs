@@ -1,3 +1,4 @@
+use crate::db::{audit, audit::AuditContext};
 use crate::error::Error;
 use crate::writer::IamWriter;
 use chrono::{DateTime, Utc};
@@ -23,7 +24,9 @@ impl Role {
 }
 
 /// Input for creating a grant. id and granted_at are filled in by the database.
-/// `granted_by` None = system / bootstrap. It is also recorded as the audit actor.
+/// `granted_by` None = system / bootstrap. This is the grant's own record of who granted
+/// it. The audit actor comes from the `AuditContext` and can differ (for example support
+/// staff acting on behalf of a tenant admin).
 #[derive(Debug, Clone)]
 pub struct NewGrant<'a> {
     pub user_id: &'a Uuid,
@@ -57,17 +60,23 @@ pub struct Grant {
 }
 
 impl IamWriter {
-    pub async fn grant_user_access(&self, g: &NewGrant<'_>) -> Result<Grant, Error> {
-        sqlx::query_as::<_, Grant>(
-            "INSERT INTO iam.grants (user_id, node_id, role, granted_by)\
-        VALUES ($1, $2, $3, $4)
+    pub async fn grant_user_access(
+        &self,
+        ctx: &AuditContext,
+        g: &NewGrant<'_>,
+    ) -> Result<Grant, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let grant = sqlx::query_as::<_, Grant>(
+            "INSERT INTO iam.grants (user_id, node_id, role, granted_by, expires_at)\
+        VALUES ($1, $2, $3, $4, $5)
         RETURNING *",
         )
         .bind(g.user_id)
         .bind(g.node_id)
         .bind(g.role)
         .bind(g.granted_by)
-        .fetch_one(&self.pool)
+        .bind(g.expires_at)
+        .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(db) if db.is_unique_violation() => {
@@ -75,7 +84,9 @@ impl IamWriter {
             }
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => Error::NotFound,
             other => Error::Database(other),
-        })
+        })?;
+        tx.commit().await?;
+        Ok(grant)
     }
 
     pub async fn get_grant(&self, grant_id: &Uuid) -> Result<Grant, Error> {
@@ -127,7 +138,11 @@ impl IamWriter {
         let query = if active_only {
             sqlx::query_as::<_, Grant>(
                 "SELECT *
+<<<<<<< HEAD
     FROM iam.grants WHERE node_id = $1,
+=======
+    FROM iam.grants WHERE node_id = $1
+>>>>>>> fix: remove the stray comma that made the active_only query invalid SQL
     AND revoked_at IS NULL
   AND (expires_at IS NULL OR expires_at > now())",
             )
@@ -145,8 +160,13 @@ impl IamWriter {
         }
     }
 
-    pub async fn update_grant(&self, grant: &UpdateGrant<'_>) -> Result<Grant, Error> {
-        sqlx::query_as::<_, Grant>(
+    pub async fn update_grant(
+        &self,
+        ctx: &AuditContext,
+        grant: &UpdateGrant<'_>,
+    ) -> Result<Grant, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let updated = sqlx::query_as::<_, Grant>(
             "UPDATE iam.grants
             SET expires_at = $1
             WHERE id = $2
@@ -154,19 +174,22 @@ impl IamWriter {
         )
         .bind(grant.expires_at)
         .bind(grant.id)
-        .fetch_one(&self.pool)
+        .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
             sqlx::Error::RowNotFound => Error::NotFound,
             other => Error::Database(other),
-        })
+        })?;
+        tx.commit().await?;
+        Ok(updated)
     }
 
-    pub async fn revoke_grant(&self, grant_id: &Uuid) -> Result<Grant, Error> {
+    pub async fn revoke_grant(&self, ctx: &AuditContext, grant_id: &Uuid) -> Result<Grant, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
         let revoked_at: Option<DateTime<Utc>> =
-            sqlx::query_scalar("SELECT revoked_at FROM iam.grants WHERE id = $1")
+            sqlx::query_scalar("SELECT revoked_at FROM iam.grants WHERE id = $1 FOR UPDATE")
                 .bind(grant_id)
-                .fetch_one(&self.pool)
+                .fetch_one(tx.as_mut())
                 .await
                 .map_err(|e| match e {
                     sqlx::Error::RowNotFound => Error::NotFound,
@@ -175,7 +198,7 @@ impl IamWriter {
         if revoked_at.is_some() {
             return Err(Error::Conflict("grant already revoked"));
         }
-        match sqlx::query_as::<_, Grant>(
+        let grant = match sqlx::query_as::<_, Grant>(
             "UPDATE iam.grants
             SET revoked_at = $1
             WHERE id = $2
@@ -183,12 +206,14 @@ impl IamWriter {
         )
         .bind(chrono::Utc::now())
         .bind(grant_id)
-        .fetch_one(&self.pool)
+        .fetch_one(tx.as_mut())
         .await
         {
-            Ok(grant) => Ok(grant),
-            Err(sqlx::Error::RowNotFound) => Err(Error::NotFound),
-            Err(e) => Err(Error::Database(e)),
-        }
+            Ok(grant) => grant,
+            Err(sqlx::Error::RowNotFound) => return Err(Error::NotFound),
+            Err(e) => return Err(Error::Database(e)),
+        };
+        tx.commit().await?;
+        Ok(grant)
     }
 }
