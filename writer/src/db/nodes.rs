@@ -66,6 +66,15 @@ impl IamWriter {
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
                 Error::Conflict("foreign key violation")
             }
+            sqlx::Error::Database(db) if db.code().as_deref() == Some("P0001") => {
+                if db.message().contains("own subtree") {
+                    Error::Conflict("can not move a node into its own subtree")
+                } else if db.message().contains("not found") {
+                    Error::NotFound
+                } else {
+                    Error::Database(sqlx::Error::Database(db))
+                }
+            }
             other => Error::Database(other),
         })?;
         Ok(node)
