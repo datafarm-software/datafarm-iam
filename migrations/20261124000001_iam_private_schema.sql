@@ -80,34 +80,6 @@ CREATE TABLE iam.grants (
 CREATE UNIQUE INDEX grants_active_uq
   ON iam.grants (user_id, node_id, role) WHERE revoked_at IS NULL;
 
--- Append-only record of changes. The writer inserts one row in the SAME transaction as
--- each change (grant, revoke, node move, device assign, user status change, ...).
--- Immutability is enforced by privileges (the writer has INSERT and SELECT only) and by
--- the triggers below, which reject update, delete and truncate.
-CREATE TABLE iam.audit_log (
-  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  at          timestamptz NOT NULL DEFAULT now(),
-  actor_id    uuid REFERENCES iam.users(id),         -- NULL = system
-  action      text NOT NULL,                         -- e.g. 'user.status', 'grant.revoke', 'node.move'
-  target_type text NOT NULL,                         -- 'user' | 'node' | 'device' | 'grant'
-  target_id   text NOT NULL,
-  detail      jsonb NOT NULL DEFAULT '{}'            -- e.g. {"from":"active","to":"disabled"}
-);
-CREATE INDEX audit_target_idx ON iam.audit_log (target_type, target_id, at DESC);
-
-CREATE FUNCTION iam.forbid_mutation() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  RAISE EXCEPTION 'iam.% is append-only', TG_TABLE_NAME;
-END $$;
-
-CREATE TRIGGER audit_log_no_update
-  BEFORE UPDATE OR DELETE ON iam.audit_log
-  FOR EACH ROW EXECUTE FUNCTION iam.forbid_mutation();
-CREATE TRIGGER audit_log_no_truncate
-  BEFORE TRUNCATE ON iam.audit_log
-  FOR EACH STATEMENT EXECUTE FUNCTION iam.forbid_mutation();
-
 -- ---------------------------------------------------------------------
 -- Tree maintenance
 -- ---------------------------------------------------------------------
@@ -167,5 +139,4 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON iam.nodes   TO iam_writer;
 GRANT SELECT, INSERT, UPDATE         ON iam.users   TO iam_writer;   -- disable users, don't delete
 GRANT SELECT, INSERT, UPDATE, DELETE ON iam.devices TO iam_writer;
 GRANT SELECT, INSERT, UPDATE         ON iam.grants  TO iam_writer;   -- soft revoke, no delete
-GRANT SELECT, INSERT                 ON iam.audit_log TO iam_writer; -- append-only
 GRANT EXECUTE ON FUNCTION iam.move_node(uuid, uuid) TO iam_writer;
