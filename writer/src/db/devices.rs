@@ -24,13 +24,14 @@ pub struct MoveDevice {
 }
 
 impl IamWriter {
-    pub async fn move_device(&self, d: &MoveDevice) -> Result<Device, Error> {
-        sqlx::query_as::<_, Device>(
+    pub async fn move_device(&self, ctx: &AuditContext, d: &MoveDevice) -> Result<Device, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let device = sqlx::query_as::<_, Device>(
             "UPDATE iam.devices SET node_id = $1 WHERE device_id = $2 RETURNING *",
         )
         .bind(d.node_id)
         .bind(&d.device_id)
-        .fetch_one(&self.pool)
+        .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(db) if db.is_unique_violation() => {
@@ -44,30 +45,35 @@ impl IamWriter {
             }
             sqlx::Error::RowNotFound => Error::NotFound,
             other => Error::Database(other),
-        })
+        })?;
+        tx.commit().await?;
+        Ok(device)
     }
 
-    pub async fn get_device(&self, ctx: &AuditContext, device_id: &str) -> Result<Device, Error> {
-        let mut tx = audit::begin(&self.pool, ctx).await?;
+    pub async fn get_device(&self, device_id: &str) -> Result<Device, Error> {
         let device = sqlx::query_as::<_, Device>("SELECT * FROM iam.devices WHERE device_id = $1")
             .bind(device_id)
-            .fetch_one(tx.as_mut())
+            .fetch_one(&self.pool)
             .await
             .map_err(|e| match e {
                 sqlx::Error::RowNotFound => Error::NotFound,
                 other => Error::Database(other),
             })?;
-        tx.commit().await?;
         Ok(device)
     }
 
-    pub async fn insert_device(&self, device: &DeviceRequest) -> Result<Device, Error> {
-        sqlx::query_as::<_, Device>(
+    pub async fn insert_device(
+        &self,
+        ctx: &AuditContext,
+        device: &DeviceRequest,
+    ) -> Result<Device, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let device = sqlx::query_as::<_, Device>(
             "INSERT INTO iam.devices (device_id, node_id) VALUES ($1, $2) RETURNING *",
         )
         .bind(&device.device_id)
         .bind(device.node_id)
-        .fetch_one(&self.pool)
+        .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(db) if db.is_unique_violation() => {
@@ -75,24 +81,34 @@ impl IamWriter {
             }
             sqlx::Error::Database(db)
                 if db.is_foreign_key_violation()
-                    && db.constraint() == Some("users_home_node_id_fkey") =>
+                    && db.constraint() == Some("devices_node_id_fkey") =>
             {
                 Error::NotFound
             }
             sqlx::Error::RowNotFound => Error::NotFound,
             other => Error::Database(other),
-        })
+        })?;
+        tx.commit().await?;
+        Ok(device)
     }
 
-    pub async fn delete_device(&self, device_id: &str) -> Result<Device, Error> {
-        sqlx::query_as::<_, Device>("DELETE FROM iam.devices WHERE device_id = $1 RETURNING *")
-            .bind(device_id)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|e| match e {
-                sqlx::Error::RowNotFound => Error::NotFound,
-                other => Error::Database(other),
-            })
+    pub async fn delete_device(
+        &self,
+        ctx: &AuditContext,
+        device_id: &str,
+    ) -> Result<Device, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let device =
+            sqlx::query_as::<_, Device>("DELETE FROM iam.devices WHERE device_id = $1 RETURNING *")
+                .bind(device_id)
+                .fetch_one(tx.as_mut())
+                .await
+                .map_err(|e| match e {
+                    sqlx::Error::RowNotFound => Error::NotFound,
+                    other => Error::Database(other),
+                })?;
+        tx.commit().await?;
+        Ok(device)
     }
 
     pub async fn get_node_devices(&self, node_id: &Uuid) -> Result<Vec<Device>, Error> {
@@ -116,7 +132,7 @@ impl IamWriter {
                 sqlx::Error::RowNotFound => Error::NotFound,
                 other => Error::Database(other),
             })?;
-        let _res = tx.commit();
+        tx.commit().await?;
         Ok(devices)
     }
 }
