@@ -1,6 +1,7 @@
 mod common;
 use common::*;
 use iam_reader::IamReader;
+use iam_writer::db::audit::AuditContext;
 use iam_writer::db::{
     devices::MoveDevice,
     grants::{NewGrant, Role},
@@ -16,32 +17,42 @@ use sqlx::PgPool;
 )]
 async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let ctx = AuditContext::system();
     let reader = IamReader::new(common::login_to_pool(&pool, "iam_reader").await).await?;
     // Create Sub Division's node
     let node = writer
-        .insert_node(&NewNode {
-            parent_id: Some(fixtures::node::CLIENT_A),
-            name: sub_division::node::SUB_DIVISION_NAME.to_owned(),
-            tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
-            keycloak_org_id: None,
-        })
+        .insert_node(
+            &ctx,
+            &NewNode {
+                parent_id: Some(fixtures::node::CLIENT_A),
+                name: sub_division::node::SUB_DIVISION_NAME.to_owned(),
+                tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
+                keycloak_org_id: None,
+            },
+        )
         .await
         .expect("insert should return node id");
     // Create Sub Division's user
     let user = writer
-        .insert_user(&NewUser {
-            keycloak_sub: sub_division::user::DAN_SUB.to_owned(),
-            email: sub_division::user::DAN_EMAIL.to_owned(),
-            home_node_id: node.id,
-        })
+        .insert_user(
+            &ctx,
+            &NewUser {
+                keycloak_sub: sub_division::user::DAN_SUB.to_owned(),
+                email: sub_division::user::DAN_EMAIL.to_owned(),
+                home_node_id: node.id,
+            },
+        )
         .await?;
 
     // Move Device to Sub Division.
     writer
-        .move_device(&MoveDevice {
-            device_id: fixtures::device::DEV_1001.to_owned(),
-            node_id: node.id,
-        })
+        .move_device(
+            &ctx,
+            &MoveDevice {
+                device_id: fixtures::device::DEV_1001.to_owned(),
+                node_id: node.id,
+            },
+        )
         .await?;
 
     // Assert everyone has access to device, except Dan because no grant yet.
@@ -66,13 +77,16 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
     }
     // Grant Dan access to Sub Division devices
     writer
-        .grant_user_access(&NewGrant {
-            user_id: &user.id,
-            node_id: &node.id,
-            role: Role::Member,
-            granted_by: Some(&fixtures::user::DF_USER),
-            expires_at: None,
-        })
+        .grant_user_access(
+            &ctx,
+            &NewGrant {
+                user_id: &user.id,
+                node_id: &node.id,
+                role: Role::Member,
+                granted_by: Some(&fixtures::user::DF_USER),
+                expires_at: None,
+            },
+        )
         .await?;
     {
         // Assert Dan now has access

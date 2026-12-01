@@ -138,11 +138,7 @@ impl IamWriter {
         let query = if active_only {
             sqlx::query_as::<_, Grant>(
                 "SELECT *
-<<<<<<< HEAD
-    FROM iam.grants WHERE node_id = $1,
-=======
     FROM iam.grants WHERE node_id = $1
->>>>>>> fix: remove the stray comma that made the active_only query invalid SQL
     AND revoked_at IS NULL
   AND (expires_at IS NULL OR expires_at > now())",
             )

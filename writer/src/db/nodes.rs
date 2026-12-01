@@ -1,3 +1,4 @@
+use crate::db::{audit, audit::AuditContext};
 use crate::error::Error;
 use crate::writer::IamWriter;
 use chrono::{DateTime, Utc};
@@ -46,7 +47,8 @@ pub struct MoveNode<'a> {
 }
 
 impl IamWriter {
-    pub async fn insert_node(&self, n: &NewNode) -> Result<Node, Error> {
+    pub async fn insert_node(&self, ctx: &AuditContext, n: &NewNode) -> Result<Node, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
         let node = sqlx::query_as::<_, Node>(
             "INSERT INTO iam.nodes (parent_id, name, tags, keycloak_org_id)\
                 VALUES ($1, $2, $3, $4)
@@ -56,20 +58,18 @@ impl IamWriter {
         .bind(&n.name)
         .bind(&n.tags)
         .bind(&n.keycloak_org_id)
-        .fetch_one(&self.pool)
+        .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(db) if db.is_unique_violation() => {
-                Error::Conflict("an active grant for this user, node and role exists")
+                Error::Conflict("a node with this keycloak org id already exists")
             }
             sqlx::Error::Database(db) if db.is_check_violation() => Error::NodeLimit,
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
                 Error::Conflict("foreign key violation")
             }
             sqlx::Error::Database(db) if db.code().as_deref() == Some("P0001") => {
-                if db.message().contains("own subtree") {
-                    Error::Conflict("can not move a node into its own subtree")
-                } else if db.message().contains("not found") {
+                if db.message().contains("not found") {
                     Error::NotFound
                 } else {
                     Error::Database(sqlx::Error::Database(db))
@@ -77,10 +77,12 @@ impl IamWriter {
             }
             other => Error::Database(other),
         })?;
+        tx.commit().await?;
         Ok(node)
     }
 
-    pub async fn update_node(&self, n: &UpdateNode<'_>) -> Result<Node, Error> {
+    pub async fn update_node(&self, ctx: &AuditContext, n: &UpdateNode<'_>) -> Result<Node, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
         let node = sqlx::query_as::<_, Node>(
             "UPDATE iam.nodes
             SET name = COALESCE($2, name),
@@ -91,13 +93,18 @@ impl IamWriter {
         .bind(n.id)
         .bind(&n.name)
         .bind(&n.tags)
-        .fetch_one(&self.pool)
-        .await?;
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })?;
+        tx.commit().await?;
         Ok(node)
     }
 
-    pub async fn move_node(&self, n: &MoveNode<'_>) -> Result<Node, Error> {
-        let mut tx = self.pool.begin().await?;
+    pub async fn move_node(&self, ctx: &AuditContext, n: &MoveNode<'_>) -> Result<Node, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
         let _res = sqlx::query("SELECT iam.move_node($1, $2)")
             .bind(n.id)
             .bind(n.parent_id)
@@ -120,8 +127,7 @@ impl IamWriter {
                 .bind(n.id)
                 .fetch_one(tx.as_mut())
                 .await?;
-        let _res = tx.commit().await;
-        // TODO: insert the 'node.move' audit row here, through tx.as_mut()
+        tx.commit().await?;
         Ok(node)
     }
 
@@ -140,12 +146,13 @@ impl IamWriter {
         Ok(node)
     }
 
-    pub async fn delete_node(&self, node_id: &Uuid) -> Result<Node, Error> {
+    pub async fn delete_node(&self, ctx: &AuditContext, node_id: &Uuid) -> Result<Node, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
         let node = sqlx::query_as::<_, Node>(
             "DELETE FROM iam.nodes WHERE id = $1 RETURNING *, path::text as path",
         )
         .bind(node_id)
-        .fetch_one(&self.pool)
+        .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
             sqlx::Error::RowNotFound => Error::NotFound,
@@ -154,6 +161,7 @@ impl IamWriter {
             }
             other => Error::Database(other),
         })?;
+        tx.commit().await?;
         Ok(node)
     }
 }
