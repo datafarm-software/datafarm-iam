@@ -11,11 +11,11 @@ use uuid::uuid;
     fixtures("nodes", "users", "devices", "grants", "nodes_delete")
 )]
 async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let non_existent_node = &uuid!("12340000-0000-0000-0000-000000000001");
+    let non_existent_node = uuid!("12340000-0000-0000-0000-000000000001");
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     //Retrieve non existent node returns Not Found
     let err = writer
-        .get_node(non_existent_node)
+        .get_node(&non_existent_node)
         .await
         .expect_err("node should not exist");
     assert!(
@@ -70,16 +70,16 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     //Unknown parent_id returns Not Found
     let err = writer
         .insert_node(&NewNode {
-            parent_id: Some(fixtures::node::CLIENT_B),
+            parent_id: Some(non_existent_node),
             name: "Some New Name".to_owned(),
-            tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
+            tags: vec![],
             keycloak_org_id: Some("org id".to_owned()),
         })
         .await
-        .expect_err("duplicate org id should return err");
+        .expect_err("unknown parent id should return err");
     assert!(
-        matches!(err, Error::Conflict(_)),
-        "expected conflict, got {err:?}"
+        matches!(err, Error::NotFound),
+        "expected not found, got {err:?}"
     );
     //Update
     let u_node = writer
@@ -122,7 +122,7 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     );
     let err = writer
         .move_node(&MoveNode {
-            id: non_existent_node,
+            id: &non_existent_node,
             parent_id: &move_node.id,
         })
         .await
