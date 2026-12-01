@@ -115,10 +115,6 @@ pub struct Origin {
     pub user_agent: Option<String>,
 }
 
-tokio::task_local! {
-    pub static ORIGIN: Origin;
-}
-
 // One static statement, so sqlx prepares and caches it once per connection.
 const SET_CONTEXT: &str =
     "SELECT iam.audit_set_context($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)";
@@ -132,9 +128,6 @@ pub(crate) async fn begin(
     pool: &PgPool,
     ctx: &AuditContext,
 ) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
-    // `try_with` fails outside a request scope; default to an empty Origin.
-    let origin = ORIGIN.try_with(Clone::clone).unwrap_or_default();
-
     let actor = match ctx.actor {
         Actor::User(id) => id.to_string(),
         Actor::System => "system".to_owned(),
@@ -145,13 +138,13 @@ pub(crate) async fn begin(
         .bind(actor)
         .bind(ctx.on_behalf_of.map(|u| u.to_string()))
         .bind(ctx.authorized_via.map(|u| u.to_string()))
-        .bind(ctx.action.clone())
-        .bind(ctx.reason.clone())
-        .bind(origin.trace_id)
-        .bind(origin.request_id)
-        .bind(ctx.session_id.clone())
-        .bind(origin.source_ip)
-        .bind(origin.user_agent)
+        .bind(&ctx.action)
+        .bind(&ctx.reason)
+        .bind(&ctx.origin.trace_id)
+        .bind(&ctx.origin.request_id)
+        .bind(&ctx.session_id)
+        .bind(&ctx.origin.source_ip)
+        .bind(&ctx.origin.user_agent)
         .bind(ctx.channel.as_str())
         .execute(tx.as_mut())
         .await?;

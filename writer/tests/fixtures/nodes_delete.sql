@@ -21,7 +21,8 @@
 --   `- ...0016  control: nothing attached, deletes cleanly
 
   -- ---------------------------------------------------------------- nodes
-  -- Parents are inserted before children: the path trigger looks the parent up.
+  SELECT set_config('app.actor_id', 'system', true);
+-- Parents are inserted before children: the path trigger looks the parent up.
   INSERT INTO iam.nodes (id, parent_id, name) VALUES
     ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000004', 'DelBlockedByChild'),
     ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000004', 'DelBlockedByDevice'),

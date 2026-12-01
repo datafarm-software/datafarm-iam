@@ -1,6 +1,7 @@
 mod common;
 use crate::common::fixtures;
 use chrono::DateTime;
+use iam_writer::db::audit::AuditContext;
 use iam_writer::db::devices::{DeviceRequest, MoveDevice};
 use iam_writer::error::Error;
 use iam_writer::writer::IamWriter;
@@ -17,7 +18,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     //Get non existent device returns NotFound
     let err = writer
-        .get_device("unknown device")
+        .get_device(&AuditContext::system(), "unknown device")
         .await
         .expect_err("non existent device should return error");
     assert!(

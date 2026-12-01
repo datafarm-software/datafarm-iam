@@ -1,3 +1,4 @@
+use crate::db::{audit, audit::AuditContext};
 use crate::error::Error;
 use crate::writer::IamWriter;
 use chrono::{DateTime, Utc};
@@ -46,15 +47,18 @@ impl IamWriter {
         })
     }
 
-    pub async fn get_device(&self, device_id: &str) -> Result<Device, Error> {
-        sqlx::query_as::<_, Device>("SELECT * FROM iam.devices WHERE device_id = $1")
+    pub async fn get_device(&self, ctx: &AuditContext, device_id: &str) -> Result<Device, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let device = sqlx::query_as::<_, Device>("SELECT * FROM iam.devices WHERE device_id = $1")
             .bind(device_id)
-            .fetch_one(&self.pool)
+            .fetch_one(tx.as_mut())
             .await
             .map_err(|e| match e {
                 sqlx::Error::RowNotFound => Error::NotFound,
                 other => Error::Database(other),
-            })
+            })?;
+        tx.commit().await?;
+        Ok(device)
     }
 
     pub async fn insert_device(&self, device: &DeviceRequest) -> Result<Device, Error> {
