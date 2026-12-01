@@ -71,22 +71,26 @@ pub mod user {
     pub const TOM: Uuid = uuid!("10000000-0000-0000-0000-000000000003");
     /// Only present with the node_deletions fixture.
     pub const DEL_HOMED: Uuid = uuid!("10000000-0000-0000-0000-000000000004");
+    pub const UNASSIGNED_USER: Uuid = uuid!("10000000-0000-0000-0000-000000000009");
 
     pub const DF_USER_SUB: &str = "seed-sub-df";
     pub const BOB_SUB: &str = "seed-sub-bob";
     pub const TOM_SUB: &str = "seed-sub-tom";
     pub const DEL_HOMED_SUB: &str = "seed-sub-homed";
+    pub const UNASSIGNED_USER_SUB: &str = "seed-sub-unassigned";
 
     pub const DF_USER_EMAIL: &str = "df@datafarm.co.za";
     pub const BOB_EMAIL: &str = "bob@companya.com";
     pub const TOM_EMAIL: &str = "tom@clienta.com";
     pub const DEL_HOMED_EMAIL: &str = "homed@clientb.com";
+    pub const UNASSIGNED_USER_EMAIL: &str = "user@unassigned.com";
 
     // Home nodes
     pub const DF_USER_HOME: Uuid = node::DATAFARM;
     pub const BOB_HOME: Uuid = node::COMPANY_A;
     pub const TOM_HOME: Uuid = node::CLIENT_A;
     pub const DEL_HOMED_HOME: Uuid = node::DEL_BLOCKED_BY_USER;
+    pub const UNASSIGN_USER_HOME: Uuid = node::DATAFARM;
 }
 
 pub mod device {

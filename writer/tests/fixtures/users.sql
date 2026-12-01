@@ -8,4 +8,6 @@
   INSERT INTO iam.users (id, keycloak_sub, email, home_node_id) VALUES
     ('10000000-0000-0000-0000-000000000003','seed-sub-tom',
         'tom@clienta.com','00000000-0000-0000-0000-000000000003' );
-
+  INSERT INTO iam.users (id, keycloak_sub, email, home_node_id) VALUES
+    ('10000000-0000-0000-0000-000000000009','seed-sub-unassigned',
+        'user@unassigned.com', '00000000-0000-0000-0000-000000000001');

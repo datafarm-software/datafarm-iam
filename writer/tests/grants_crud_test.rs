@@ -26,18 +26,30 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         matches!(err, Error::NotFound),
         "expected a not-found error, got: {err:?}"
     );
+    // User exists but no grants returns empty
+    let grants = writer
+        .get_user_grants(&fixtures::user::UNASSIGNED_USER, false)
+        .await
+        .expect("existing user with no direct grants should return empty");
+    assert_eq!(grants.len(), 0);
     // Non Existent Node
     let err = writer
-        .get_user_grants(&sub_division::node::SUB_DIVISION, false)
+        .get_node_grants(&sub_division::node::SUB_DIVISION, false)
         .await
         .expect_err("should throw error not found");
     assert!(
         matches!(err, Error::NotFound),
         "expected a not-found error, got: {err:?}"
     );
+    // Node exists but no grants returns empty
+    let grants = writer
+        .get_node_grants(&fixtures::node::CLIENT_B, false)
+        .await
+        .expect("existing node with no direct grants should return empty");
+    assert_eq!(grants.len(), 0);
     // Non Existent Grant
     let err = writer
-        .get_grant(&sub_division::node::SUB_DIVISION)
+        .get_grant(non_existent_id)
         .await
         .expect_err("should throw error not found");
     assert!(

@@ -109,6 +109,18 @@ impl IamWriter {
         user_id: &Uuid,
         active_only: bool,
     ) -> Result<Vec<Grant>, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(tx.as_mut())
+            .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM iam.users WHERE id = $1)")
+                .bind(user_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+        if !exists {
+            return Err(Error::NotFound);
+        }
         let query = if active_only {
             sqlx::query_as::<_, Grant>(
                 "SELECT *
@@ -123,11 +135,7 @@ impl IamWriter {
             )
         };
         let grants = query.bind(user_id).fetch_all(&self.pool).await?;
-        if grants.is_empty() {
-            Err(Error::NotFound)
-        } else {
-            Ok(grants)
-        }
+        Ok(grants)
     }
 
     pub async fn get_node_grants(
@@ -135,25 +143,33 @@ impl IamWriter {
         node_id: &Uuid,
         active_only: bool,
     ) -> Result<Vec<Grant>, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(tx.as_mut())
+            .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM iam.nodes WHERE id = $1)")
+                .bind(node_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+        if !exists {
+            return Err(Error::NotFound);
+        }
         let query = if active_only {
             sqlx::query_as::<_, Grant>(
                 "SELECT *
-    FROM iam.grants WHERE node_id = $1
-    AND revoked_at IS NULL
-  AND (expires_at IS NULL OR expires_at > now())",
+                FROM iam.grants WHERE node_id = $1
+                AND revoked_at IS NULL
+                AND (expires_at IS NULL OR expires_at > now())",
             )
         } else {
             sqlx::query_as::<_, Grant>(
                 "SELECT *
-    FROM iam.grants WHERE node_id = $1",
+                FROM iam.grants WHERE node_id = $1",
             )
         };
         let grants = query.bind(node_id).fetch_all(&self.pool).await?;
-        if grants.is_empty() {
-            Err(Error::NotFound)
-        } else {
-            Ok(grants)
-        }
+        Ok(grants)
     }
 
     pub async fn update_grant(
