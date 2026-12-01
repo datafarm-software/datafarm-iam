@@ -1,3 +1,3 @@
-pub mod writer;
-pub mod error;
 pub mod db;
+pub mod error;
+pub mod writer;
