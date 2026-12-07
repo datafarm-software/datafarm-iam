@@ -1261,6 +1261,7 @@ dependencies = [
  "keycloak",
  "resources",
  "serde",
+ "serde_json",
  "tokio",
  "tower",
  "utoipa",
