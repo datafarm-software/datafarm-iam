@@ -1,0 +1,20 @@
+[package]
+name = "resources-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+resources = { path = "../resources" }
+axum = "0.8"
+hyper = { version = "1.1", features = ["full"] }
+tokio = { version = "1.5", features = ["full"] }
+tower = "0.5"
+utoipa = { version = "6", features = ["axum_extras"] }
+utoipa-swagger-ui = { version = "10", features = ["axum", "minified", "gzip"] }
+utoipa-axum = { version = "0.3" }
+utoipa-redoc = { version = "7", features = ["axum"] }
+utoipa-rapidoc = { version = "7", features = ["axum"] }
+utoipa-scalar = { version = "0.4", features = ["axum"] }
+serde = { version = "1.0", features = ["derive"] }
