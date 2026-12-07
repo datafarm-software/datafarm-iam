@@ -13,7 +13,7 @@ use uuid::uuid;
 )]
 async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let non_existent_node = uuid!("12340000-0000-0000-0000-000000000001");
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
     //Retrieve non existent node returns Not Found
     let err = writer
@@ -214,7 +214,7 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
 #[sqlx::test(migrations = "./migrations", fixtures("nodes_limit"))]
 async fn test_crud_node_limit(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
     //Create
     let err = writer

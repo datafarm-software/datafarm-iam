@@ -15,7 +15,7 @@ use uuid::uuid;
 async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let non_existent_id = uuid!("00000000-0000-0000-0000-000000000009");
     let new_device_id = "new device".to_owned();
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
     //Get non existent device returns NotFound
     let err = writer

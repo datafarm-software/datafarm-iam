@@ -40,7 +40,7 @@ async fn rows_for(pool: &PgPool, target_type: &str, target_id: &str) -> Vec<Audi
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
 
     // Device create, then move: two rows, the move carries both scopes.
@@ -107,7 +107,7 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
 async fn test_audit_subtree_move_writes_one_row(
     pool: PgPool,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
 
     let node = writer
@@ -162,7 +162,7 @@ async fn test_audit_subtree_move_writes_one_row(
 async fn test_audit_skips_blocked_deletes_and_noop_updates(
     pool: PgPool,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
 
     // A blocked delete rolls back, and so does its audit row.
@@ -225,7 +225,7 @@ async fn test_audit_skips_blocked_deletes_and_noop_updates(
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_audit_database_guarantees(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let writer_pool = common::login_to_pool(&pool, "iam_writer").await;
+    let writer_pool = common::login_to_pool(&pool, "resource_manager").await;
 
     // A write without audit context fails in the database.
     let err = sqlx::query("INSERT INTO iam.devices (device_id, node_id) VALUES ('no-ctx', $1)")

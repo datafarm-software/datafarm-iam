@@ -11,7 +11,7 @@ use uuid::uuid;
 #[sqlx::test(migrations = "./migrations", fixtures("nodes", "users"))]
 async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let unknown_id = uuid!("12340000-0000-0000-0000-000000000001");
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
     //Retrieve non existent user returns Database Not Found
     let err = writer

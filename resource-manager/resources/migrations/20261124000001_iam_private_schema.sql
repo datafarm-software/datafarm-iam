@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 1 of 3: private schema (IAM v1, minimal)
 --
---   iam   private tables, written ONLY by the IAM admin service (role iam_writer)
+--   iam   private tables, written ONLY by the IAM resource manager (role resource_manager)
 --
 -- Followed by:
 --   2: iam_api_v1 public read contract (role iam_reader)
@@ -10,7 +10,7 @@
 -- Apply as a dedicated owner role (not a superuser, not the writer). Postgres 13+.
 -- Creating the group role needs CREATEROLE once; otherwise create it beforehand.
 -- Ops step, outside these migrations (one login role per service):
---   CREATE ROLE iam_admin_svc LOGIN PASSWORD '...' IN ROLE iam_writer;
+--   CREATE ROLE iam_admin_svc LOGIN PASSWORD '...' IN ROLE resource_manager;
 --
 -- Rules
 --   * One kind of grant: (user, node, role). It covers the node's whole subtree, never
@@ -25,8 +25,8 @@ CREATE EXTENSION IF NOT EXISTS ltree;   -- installs into `public`
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'iam_writer') THEN
-    CREATE ROLE iam_writer NOLOGIN;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'resource_manager') THEN
+    CREATE ROLE resource_manager NOLOGIN;
   END IF;
 END $$;
 
@@ -134,9 +134,9 @@ END $$;
 -- (New schemas grant nothing to PUBLIC, so no revokes are needed.)
 -- ---------------------------------------------------------------------
 
-GRANT USAGE ON SCHEMA iam TO iam_writer;
-GRANT SELECT, INSERT, UPDATE, DELETE ON iam.nodes   TO iam_writer;
-GRANT SELECT, INSERT, UPDATE         ON iam.users   TO iam_writer;   -- disable users, don't delete
-GRANT SELECT, INSERT, UPDATE, DELETE ON iam.devices TO iam_writer;
-GRANT SELECT, INSERT, UPDATE         ON iam.grants  TO iam_writer;   -- soft revoke, no delete
-GRANT EXECUTE ON FUNCTION iam.move_node(uuid, uuid) TO iam_writer;
+GRANT USAGE ON SCHEMA iam TO resource_manager;
+GRANT SELECT, INSERT, UPDATE, DELETE ON iam.nodes   TO resource_manager;
+GRANT SELECT, INSERT, UPDATE         ON iam.users   TO resource_manager;   -- disable users, don't delete
+GRANT SELECT, INSERT, UPDATE, DELETE ON iam.devices TO resource_manager;
+GRANT SELECT, INSERT, UPDATE         ON iam.grants  TO resource_manager;   -- soft revoke, no delete
+GRANT EXECUTE ON FUNCTION iam.move_node(uuid, uuid) TO resource_manager;

@@ -150,7 +150,7 @@ END $$;
 -- The trigger function (one for all four tables; TG_ARGV[0] = target type)
 --
 -- SECURITY DEFINER with a pinned search_path: it runs as the migration owner, which is
--- why iam_writer needs no INSERT privilege on audit_log.
+-- why resource_manager needs no INSERT privilege on audit_log.
 -- ---------------------------------------------------------------------
 
 CREATE FUNCTION iam.audit_change() RETURNS trigger
@@ -299,7 +299,7 @@ REVOKE ALL ON FUNCTION iam.audit_ctx(text)  FROM PUBLIC;
 REVOKE ALL ON FUNCTION iam.audit_set_context(
   text, text, text, text, text, text, text, text, text, text, text) FROM PUBLIC;
 
-GRANT SELECT ON iam.audit_log TO iam_writer;
-GRANT EXECUTE ON FUNCTION iam.audit_ctx(text) TO iam_writer;
+GRANT SELECT ON iam.audit_log TO resource_manager;
+GRANT EXECUTE ON FUNCTION iam.audit_ctx(text) TO resource_manager;
 GRANT EXECUTE ON FUNCTION iam.audit_set_context(
-  text, text, text, text, text, text, text, text, text, text, text) TO iam_writer;
+  text, text, text, text, text, text, text, text, text, text, text) TO resource_manager;

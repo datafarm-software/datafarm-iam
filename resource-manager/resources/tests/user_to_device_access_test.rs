@@ -16,7 +16,7 @@ use sqlx::PgPool;
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
+    let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
     let reader = IamReader::new(common::login_to_pool(&pool, "iam_reader").await).await?;
     // Create Sub Division's node
