@@ -1,20 +1,16 @@
 [package]
-name = "iam-writer"
-publish = false
+name = "resource-manager"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
-sqlx = { workspace = true, features = ["runtime-tokio", "migrate", "macros", "json"] }
+sqlx = { workspace = true}
 uuid = { workspace = true }
 chrono = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
-
-[dev-dependencies]
-iam-reader = { path = "../reader" }
-
