@@ -1,15 +1,15 @@
 mod common;
 use crate::common::fixtures;
 use chrono::DateTime;
-use iam_writer::db::audit::AuditContext;
-use iam_writer::db::devices::{DeviceRequest, MoveDevice};
-use iam_writer::error::Error;
-use iam_writer::writer::IamWriter;
+use resources::db::audit::AuditContext;
+use resources::db::devices::{DeviceRequest, MoveDevice};
+use resources::error::Error;
+use resources::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::uuid;
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {

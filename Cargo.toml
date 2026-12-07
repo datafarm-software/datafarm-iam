@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["reader", "resource-manager"]
+members = ["reader", "resource-manager/resources"]
 
 [workspace.package]
 edition = "2024"

@@ -1,18 +1,18 @@
 mod common;
 use common::*;
 use iam_reader::IamReader;
-use iam_writer::db::audit::AuditContext;
-use iam_writer::db::{
+use resources::db::audit::AuditContext;
+use resources::db::{
     devices::MoveDevice,
     grants::{NewGrant, Role},
     nodes::NewNode,
     users::NewUser,
 };
-use iam_writer::writer::IamWriter;
+use resources::writer::IamWriter;
 use sqlx::PgPool;
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {

@@ -1,15 +1,15 @@
 mod common;
 use chrono::{DateTime, NaiveDate, Utc};
 use common::*;
-use iam_writer::db::audit::AuditContext;
-use iam_writer::db::grants::{NewGrant, Role, UpdateGrant};
-use iam_writer::error::Error;
-use iam_writer::writer::IamWriter;
+use resources::db::audit::AuditContext;
+use resources::db::grants::{NewGrant, Role, UpdateGrant};
+use resources::error::Error;
+use resources::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::uuid;
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {

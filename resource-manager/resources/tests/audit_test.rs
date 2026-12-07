@@ -1,10 +1,10 @@
 mod common;
 use common::*;
-use iam_writer::db::audit::AuditContext;
-use iam_writer::db::devices::{DeviceRequest, MoveDevice};
-use iam_writer::db::grants::{NewGrant, Role, UpdateGrant};
-use iam_writer::db::nodes::{MoveNode, NewNode};
-use iam_writer::writer::IamWriter;
+use resources::db::audit::AuditContext;
+use resources::db::devices::{DeviceRequest, MoveDevice};
+use resources::db::grants::{NewGrant, Role, UpdateGrant};
+use resources::db::nodes::{MoveNode, NewNode};
+use resources::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -36,7 +36,7 @@ async fn rows_for(pool: &PgPool, target_type: &str, target_id: &str) -> Vec<Audi
 }
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
@@ -64,10 +64,16 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
         .await?;
     let rows = rows_for(&pool, "device", "audit device").await;
     assert_eq!(rows.len(), 2, "got {rows:?}");
-    assert_eq!((rows[0].op.as_str(), rows[0].action.as_str()), ("I", "device.create"));
+    assert_eq!(
+        (rows[0].op.as_str(), rows[0].action.as_str()),
+        ("I", "device.create")
+    );
     assert_eq!(rows[0].actor_id, None, "system actor is stored as NULL");
     assert_eq!(rows[0].scopes, 1);
-    assert_eq!((rows[1].op.as_str(), rows[1].action.as_str()), ("U", "device.move"));
+    assert_eq!(
+        (rows[1].op.as_str(), rows[1].action.as_str()),
+        ("U", "device.move")
+    );
     assert_eq!(rows[1].scopes, 2, "a move records the old and new scope");
     assert!(rows[1].changes.contains("node_id"));
 
@@ -95,7 +101,7 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
 }
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_audit_subtree_move_writes_one_row(
@@ -150,7 +156,7 @@ async fn test_audit_subtree_move_writes_one_row(
 }
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices", "nodes_delete")
 )]
 async fn test_audit_skips_blocked_deletes_and_noop_updates(
@@ -177,7 +183,10 @@ async fn test_audit_skips_blocked_deletes_and_noop_updates(
     writer.delete_node(&ctx, &fixtures::node::DEL_EMPTY).await?;
     let rows = rows_for(&pool, "node", &fixtures::node::DEL_EMPTY.to_string()).await;
     let last = rows.last().expect("delete should be audited");
-    assert_eq!((last.op.as_str(), last.action.as_str()), ("D", "node.delete"));
+    assert_eq!(
+        (last.op.as_str(), last.action.as_str()),
+        ("D", "node.delete")
+    );
     assert!(last.changes.contains(fixtures::node::DEL_EMPTY_NAME));
 
     // An update that changes nothing writes nothing.
@@ -203,12 +212,16 @@ async fn test_audit_skips_blocked_deletes_and_noop_updates(
         )
         .await?;
     let rows = rows_for(&pool, "grant", &grant.id.to_string()).await;
-    assert_eq!(rows.len(), 1, "no-op update should not be audited, got {rows:?}");
+    assert_eq!(
+        rows.len(),
+        1,
+        "no-op update should not be audited, got {rows:?}"
+    );
     Ok(())
 }
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices")
 )]
 async fn test_audit_database_guarantees(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {

@@ -1,14 +1,14 @@
 mod common;
 use common::*;
-use iam_writer::db::audit::AuditContext;
-use iam_writer::db::nodes::{MoveNode, NewNode, UpdateNode};
-use iam_writer::error::Error;
-use iam_writer::writer::IamWriter;
+use resources::db::audit::AuditContext;
+use resources::db::nodes::{MoveNode, NewNode, UpdateNode};
+use resources::error::Error;
+use resources::writer::IamWriter;
 use sqlx::PgPool;
 use uuid::uuid;
 
 #[sqlx::test(
-    migrations = "../migrations",
+    migrations = "./migrations",
     fixtures("nodes", "users", "devices", "grants", "nodes_delete")
 )]
 async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
@@ -212,7 +212,7 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
-#[sqlx::test(migrations = "../migrations", fixtures("nodes_limit"))]
+#[sqlx::test(migrations = "./migrations", fixtures("nodes_limit"))]
 async fn test_crud_node_limit(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let writer = IamWriter::new(common::login_to_pool(&pool, "iam_writer").await).await?;
     let ctx = AuditContext::system();
