@@ -49,14 +49,19 @@ CREATE TABLE iam.nodes (
 CREATE INDEX nodes_path_gist  ON iam.nodes USING gist (path);
 CREATE INDEX nodes_parent_idx ON iam.nodes (parent_id);
 
+CREATE TYPE iam.user_status AS ENUM ('pending', 'active', 'disabled');
+
 CREATE TABLE iam.users (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   keycloak_sub text NOT NULL UNIQUE,
   email        text NOT NULL,
-  home_node_id uuid REFERENCES iam.nodes(id) NOT NULL,
-  status       text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
-  created_at   timestamptz NOT NULL DEFAULT now()
+  status       iam.user_status NOT NULL DEFAULT 'pending',
+  home_node_id uuid REFERENCES iam.nodes(id),
+  CONSTRAINT active_users_have_a_home
+    CHECK (status = 'pending' OR home_node_id IS NOT NULL)
 );
+
+CREATE INDEX users_pending_idx ON iam.users (id) WHERE status = 'pending';
 
 -- Placement only. A device with no row here is reachable by nobody.
 CREATE TABLE iam.devices (

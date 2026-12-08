@@ -6,17 +6,16 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-resources = { path = "../resources" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
 axum = "0.8"
 hyper = { version = "1.1", features = ["full"] }
-tokio = { version = "1.5", features = ["full"] }
 tower = "0.5"
 utoipa = { version = "6", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "minified", "gzip"] }
 utoipa-axum = { version = "0.3" }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1" }
-keycloak = { version = "26.8" }
 http = { version = "1.6" }
 hmac = { version = "0.13" }
 sha2 = { version = "0.11" }

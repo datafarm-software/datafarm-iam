@@ -10,6 +10,7 @@ use sha2::Sha256;
 use std::{collections::HashMap, sync::Arc};
 use tokio::sync::mpsc;
 use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // Domain types: what gets sent down the mpsc channel
@@ -17,14 +18,16 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 #[derive(Debug, Clone)]
 pub struct UserEvent {
+    pub kind: UserEventKind,
     /// Keycloak's `uid`. Unique per event, use it as an idempotency key.
-    pub event_id: String,
-    /// Keycloak's `time` (epoch millis). Useful to discard stale updates.
-    pub occurred_at_ms: i64,
+    pub event_id: Uuid,
     pub realm: String,
     /// Keycloak user id (`resourceId`).
-    pub user_id: String,
-    pub kind: UserEventKind,
+    pub user_id: Uuid,
+    /// Keycloak authDetails.userId
+    pub admin_id: Uuid,
+    /// Keycloak's `time` (epoch millis). Useful to discard stale updates.
+    pub occurred_at_ms: i64,
 }
 
 impl TryFrom<WireEvent> for UserEvent {
@@ -48,6 +51,7 @@ impl TryFrom<WireEvent> for UserEvent {
             occurred_at_ms: w.time,
             realm: w.realm_name,
             user_id: w.resource_id,
+            admin_id: w.admin_id,
             kind,
         })
     }
@@ -62,6 +66,7 @@ pub enum UserEventKind {
 
 #[derive(Debug, Clone)]
 pub struct UserSnapshot {
+    pub user_id: Uuid,
     pub username: String,
     pub email: Option<String>,
     pub first_name: Option<String>,
@@ -78,20 +83,24 @@ pub struct UserSnapshot {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireEvent {
-    #[serde(rename = "type")]
-    event_type: String,
-    uid: String,
-    time: i64,
-    realm_name: String,
-    resource_id: String,
     /// A JSON document encoded as a string inside the JSON, hence the helper.
     #[serde(default, deserialize_with = "nested_json")]
     representation: Option<WireUser>,
+    #[serde(rename = "authDetails", deserialize_with = "extract_admin_id")]
+    admin_id: Uuid,
+    #[serde(rename = "type")]
+    event_type: String,
+    uid: Uuid,
+    realm_name: String,
+    resource_id: Uuid,
+    time: i64,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireUser {
+    #[serde(rename = "id")]
+    user_id: Uuid,
     username: String,
     email: Option<String>,
     first_name: Option<String>,
@@ -112,9 +121,25 @@ where
         .transpose()
 }
 
+fn extract_admin_id<'de, D>(d: D) -> Result<Uuid, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    // Define a local helper struct for the inner JSON structure
+    #[derive(Deserialize)]
+    struct AuthDetails {
+        #[serde(rename = "userId")]
+        user_id: Uuid,
+    }
+    // Deserialize the nested object and return the inner field
+    let details = AuthDetails::deserialize(d)?;
+    Ok(details.user_id)
+}
+
 impl From<WireUser> for UserSnapshot {
     fn from(u: WireUser) -> Self {
         Self {
+            user_id: u.user_id,
             username: u.username,
             email: u.email,
             first_name: u.first_name,
