@@ -9,6 +9,6 @@ async fn main() {
     let app = Router::new().merge(kc_events);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
-    println!("listening on http://0.0.0.0:3001/webhook");
+    println!("listening on http://0.0.0.0:3001");
     axum::serve(listener, app).await.unwrap();
 }

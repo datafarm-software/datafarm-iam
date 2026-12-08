@@ -25,7 +25,7 @@ fn verify(secret: &[u8], body: &[u8], sig_hex: &str) -> bool {
 
 pub fn kc_router(secret: String) -> OpenApiRouter {
     OpenApiRouter::new()
-        .routes(routes!(keycloak_webhook))
+        .routes(routes!(keycloak_events))
         .with_state(KeyCloakEvents {
             secret: secret.into(),
         })
@@ -46,7 +46,7 @@ pub fn kc_router(secret: String) -> OpenApiRouter {
         (status = StatusCode::BAD_REQUEST, description = "Bad signature"),
     )
 )]
-pub async fn keycloak_webhook(
+pub async fn keycloak_events(
     State(state): State<KeyCloakEvents>,
     headers: HeaderMap,
     body: Bytes,
@@ -63,25 +63,20 @@ pub async fn keycloak_webhook(
     if !verify(state.secret.as_bytes(), &body, sig) {
         return StatusCode::UNAUTHORIZED;
     }
-    match serde_json::from_slice::<Value>(&body) {
-        Ok(event) => {
-            let event_type = event
-                .get("type")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown");
-            println!("[keycloak-webhook] type={event_type}");
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&event).unwrap_or_default()
-            );
-        }
+    let event = match serde_json::from_slice::<Value>(&body) {
+        Ok(event) => event,
         Err(e) => {
             println!(
                 "[keycloak-webhook] non-JSON body ({e}): {}",
                 String::from_utf8_lossy(&body)
             );
+            return StatusCode::BAD_REQUEST;
         }
+    };
+    match event.get("type").and_then(Value::as_str) {
+        Some("admin.USER-CREATE") => { /* handle */ }
+        Some("admin.USER-UPDATE") => { /* handle */ }
+        _ => {} // ignore everything else, still return 200
     }
-
     StatusCode::OK
 }
