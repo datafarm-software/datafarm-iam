@@ -4,140 +4,166 @@ use crate::writer::IamWriter;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-/// Mirrors the CHECK (status IN ('active', 'disabled')) on iam.users.
-/// Stored as plain text, so sqlx maps the variants to/from the lowercase strings.
+/// Mirrors the Postgres enum iam.users_status.
+///
+/// Lifecycle:
+///   insert_user          -> Pending  (no home node yet)
+///   assign_home_node     -> Pending becomes Active; Active/Disabled keep their status
+///   deactivate_user      -> Disabled (allowed from any state)
+///
+/// The database enforces that an Active user always has a home node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
-#[sqlx(type_name = "text", rename_all = "lowercase")]
+#[sqlx(type_name = "iam.users_status", rename_all = "lowercase")]
 pub enum UserStatus {
+    Pending,
     Active,
     Disabled,
 }
 
-/// Input for creating a user. id, status and created_at are filled in by the
-/// database (gen_random_uuid(), DEFAULT 'active', now()), so they aren't here.
-/// Disabling a user later is an update, not part of creation.
+/// Input for creating a user. Users arrive from Keycloak without any knowledge
+/// of the node tree, so they are always created `pending` with no home node.
+/// id and created_at are filled in by the database.
 #[derive(Debug, Clone)]
 pub struct NewUser {
-    pub keycloak_sub: String,
+    pub id: String,
     pub email: String,
-    pub home_node_id: Uuid,
 }
 
+/// Profile fields that Keycloak owns. Status and home node are deliberately
+/// absent: they only change through `assign_home_node` and `deactivate_user`,
+/// so a user can't be marked active without a node.
 #[derive(Debug, Clone)]
-pub struct UpdateUser<'a> {
-    pub id: &'a Uuid,
-    pub keycloak_sub: Option<String>,
+pub struct UpdateUser {
+    pub id: String,
     pub email: Option<String>,
-    pub home_node_id: Option<Uuid>,
-    pub status: Option<UserStatus>,
 }
 
 /// A full row of iam.users, as returned by `INSERT ... RETURNING` or a SELECT.
+/// `home_node_id` is None only while the user is pending (or was disabled
+/// before ever being placed).
 #[derive(Debug, Clone, Eq, PartialEq, sqlx::FromRow)]
 pub struct User {
-    pub id: Uuid,
-    pub keycloak_sub: String,
+    pub id: String, // the Keycloak user id (token `sub`), assigned by Keycloak,
     pub email: String,
-    pub home_node_id: Uuid,
+    pub home_node_id: Option<Uuid>,
     pub status: UserStatus,
     pub created_at: DateTime<Utc>,
 }
 
+fn map_user_error(e: sqlx::Error) -> Error {
+    match e {
+        sqlx::Error::Database(db) if db.is_unique_violation() => {
+            Error::Conflict("a user with this keycloak sub already exists")
+        }
+        sqlx::Error::Database(db)
+            if db.is_foreign_key_violation()
+                && db.constraint() == Some("users_home_node_id_fkey") =>
+        {
+            Error::NotFound
+        }
+        sqlx::Error::RowNotFound => Error::NotFound,
+        other => Error::Database(other),
+    }
+}
+
 impl IamWriter {
+    /// Creates a pending user with no home node.
     pub async fn insert_user(&self, ctx: &AuditContext, u: &NewUser) -> Result<User, Error> {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let user = sqlx::query_as::<_, User>(
-            "INSERT INTO iam.users (keycloak_sub, email, home_node_id)\
-        VALUES ($1, $2, $3) RETURNING *",
+            "INSERT INTO iam.users (id, email, status)
+             VALUES ($1, $2, 'pending')
+             RETURNING *",
         )
-        .bind(&u.keycloak_sub)
+        .bind(&u.id)
         .bind(&u.email)
-        .bind(u.home_node_id)
         .fetch_one(tx.as_mut())
         .await
-        .map_err(|e| match e {
-            sqlx::Error::Database(db) if db.is_unique_violation() => {
-                Error::Conflict("a user with this keycloak sub already exists")
-            }
-            sqlx::Error::Database(db)
-                if db.is_foreign_key_violation()
-                    && db.constraint() == Some("users_home_node_id_fkey") =>
-            {
-                Error::NotFound
-            }
-            sqlx::Error::RowNotFound => Error::NotFound,
-            other => Error::Database(other),
-        })?;
+        .map_err(map_user_error)?;
         tx.commit().await?;
         Ok(user)
     }
 
-    pub async fn get_user(&self, user_id: &Uuid) -> Result<User, Error> {
-        let user = sqlx::query_as::<_, User>(
-            "SELECT id, keycloak_sub, email, home_node_id, status, created_at
-           FROM iam.users
-          WHERE id = $1",
+    pub async fn get_user(&self, user_id: &str) -> Result<User, Error> {
+        sqlx::query_as::<_, User>(
+            "SELECT id, id, email, home_node_id, status, created_at
+               FROM iam.users
+              WHERE id = $1",
         )
         .bind(user_id)
         .fetch_one(&self.pool)
         .await
-        .map_err(|e| match e {
-            sqlx::Error::RowNotFound => Error::NotFound,
-            other => Error::Database(other),
-        })?;
-        Ok(user)
+        .map_err(map_user_error)
     }
 
-    pub async fn update_user(&self, ctx: &AuditContext, u: &UpdateUser<'_>) -> Result<User, Error> {
+    /// Users that exist in Keycloak but have not been placed in the node tree
+    /// yet, oldest first.
+    pub async fn list_pending_users(&self) -> Result<Vec<User>, Error> {
+        sqlx::query_as::<_, User>(
+            "SELECT id, id, email, home_node_id, status, created_at
+               FROM iam.users
+              WHERE status = 'pending'
+              ORDER BY created_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_user_error)
+    }
+
+    pub async fn update_user(&self, ctx: &AuditContext, u: &UpdateUser) -> Result<User, Error> {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let user = sqlx::query_as::<_, User>(
             "UPDATE iam.users
-            SET keycloak_sub = COALESCE($2, keycloak_sub),
-                email        = COALESCE($3, email),
-                home_node_id = COALESCE($4, home_node_id),
-                status       = COALESCE($5, status)
-            WHERE id = $1
-            RETURNING *",
+                SET email = COALESCE($2, email)
+              WHERE id = $1
+              RETURNING *",
         )
-        .bind(u.id)
-        .bind(&u.keycloak_sub)
+        .bind(&u.id)
         .bind(&u.email)
-        .bind(u.home_node_id)
-        .bind(u.status)
         .fetch_one(tx.as_mut())
         .await
-        .map_err(|e| match e {
-            sqlx::Error::Database(db) if db.is_unique_violation() => {
-                Error::Conflict("a user with this keycloak sub already exists")
-            }
-            sqlx::Error::Database(db)
-                if db.is_foreign_key_violation()
-                    && db.constraint() == Some("users_home_node_id_fkey") =>
-            {
-                Error::NotFound
-            }
-            sqlx::Error::RowNotFound => Error::NotFound,
-            other => Error::Database(other),
-        })?;
+        .map_err(map_user_error)?;
         tx.commit().await?;
         Ok(user)
     }
 
-    pub async fn deactivate_user(&self, ctx: &AuditContext, user_id: &Uuid) -> Result<User, Error> {
+    /// Places a user under a node. A pending user becomes active; an active user
+    /// is moved; a disabled user keeps its disabled status.
+    pub async fn assign_home_node(
+        &self,
+        ctx: &AuditContext,
+        user_id: &str,
+        node_id: &Uuid,
+    ) -> Result<User, Error> {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let user = sqlx::query_as::<_, User>(
             "UPDATE iam.users
-            SET status = 'disabled'
-            WHERE id = $1
-            RETURNING id, keycloak_sub, email, home_node_id, status, created_at",
+                SET home_node_id = $2,
+                    status = CASE WHEN status = 'pending' THEN 'active' ELSE status END
+              WHERE id = $1
+              RETURNING *",
+        )
+        .bind(user_id)
+        .bind(node_id)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(map_user_error)?;
+        tx.commit().await?;
+        Ok(user)
+    }
+
+    pub async fn deactivate_user(&self, ctx: &AuditContext, user_id: &str) -> Result<User, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let user = sqlx::query_as::<_, User>(
+            "UPDATE iam.users
+                SET status = 'disabled'
+              WHERE id = $1
+              RETURNING id, id, email, home_node_id, status, created_at",
         )
         .bind(user_id)
         .fetch_one(tx.as_mut())
         .await
-        .map_err(|e| match e {
-            sqlx::Error::RowNotFound => Error::NotFound,
-            other => Error::Database(other),
-        })?;
+        .map_err(map_user_error)?;
         tx.commit().await?;
         Ok(user)
     }

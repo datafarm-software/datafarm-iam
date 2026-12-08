@@ -52,8 +52,7 @@ CREATE INDEX nodes_parent_idx ON iam.nodes (parent_id);
 CREATE TYPE iam.user_status AS ENUM ('pending', 'active', 'disabled');
 
 CREATE TABLE iam.users (
-  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  keycloak_sub text NOT NULL UNIQUE,
+  id           text PRIMARY KEY NOT NULL UNIQUE-- the Keycloak user id (token `sub`), assigned by Keycloak,
   email        text NOT NULL,
   status       iam.user_status NOT NULL DEFAULT 'pending',
   home_node_id uuid REFERENCES iam.nodes(id),

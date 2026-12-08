@@ -66,7 +66,7 @@ pub enum UserEventKind {
 
 #[derive(Debug, Clone)]
 pub struct UserSnapshot {
-    pub user_id: Uuid,
+    pub user_id: String,
     pub username: String,
     pub email: Option<String>,
     pub first_name: Option<String>,
@@ -100,7 +100,7 @@ struct WireEvent {
 #[serde(rename_all = "camelCase")]
 struct WireUser {
     #[serde(rename = "id")]
-    user_id: Uuid,
+    user_id: String,
     username: String,
     email: Option<String>,
     first_name: Option<String>,

@@ -10,7 +10,8 @@ use uuid::uuid;
 
 #[sqlx::test(migrations = "./migrations", fixtures("nodes", "users"))]
 async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
-    let unknown_id = uuid!("12340000-0000-0000-0000-000000000001");
+    let unknown_user_id = "unknown_id".to_owned();
+    let unknown_node_id = uuid!("12340000-0000-0000-0000-000000000001");
     let writer = IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
     let ctx = AuditContext::system();
 
@@ -29,7 +30,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .insert_user(
             &ctx,
             &NewUser {
-                keycloak_sub: sub_division::user::DAN_SUB.to_owned(),
+                id: sub_division::user::DAN_SUB.to_owned(),
                 email: sub_division::user::DAN_EMAIL.to_owned(),
             },
         )
@@ -44,7 +45,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .insert_user(
             &ctx,
             &NewUser {
-                keycloak_sub: "some other sub".to_owned(),
+                id: "some other sub".to_owned(),
                 email: sub_division::user::DAN_EMAIL.to_owned(),
             },
         )
@@ -56,7 +57,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .insert_user(
             &ctx,
             &NewUser {
-                keycloak_sub: sub_division::user::DAN_SUB.to_owned(),
+                id: sub_division::user::DAN_SUB.to_owned(),
                 email: "different email".to_owned(),
             },
         )
@@ -70,7 +71,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     //Retrieve
     let got = writer.get_user(&user.id).await.expect("user should exist");
     assert_eq!(got, user);
-    assert_eq!(got.keycloak_sub, sub_division::user::DAN_SUB);
+    assert_eq!(got.id, sub_division::user::DAN_SUB);
     assert_eq!(got.email, sub_division::user::DAN_EMAIL);
 
     //Update profile fields on a pending user: still pending, still no node
@@ -78,15 +79,14 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .update_user(
             &ctx,
             &UpdateUser {
-                id: &user.id,
-                keycloak_sub: None,
+                id: user.id,
                 email: Some("new email".to_owned()),
             },
         )
         .await
         .expect("update should return user if succeeded");
     assert_eq!(updated.id, user.id);
-    assert_eq!(updated.keycloak_sub, sub_division::user::DAN_SUB);
+    assert_eq!(updated.id, sub_division::user::DAN_SUB);
     assert_eq!(updated.email, "new email");
     assert_eq!(updated.status, UserStatus::Pending);
     assert_eq!(updated.home_node_id, None);
@@ -96,8 +96,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .update_user(
             &ctx,
             &UpdateUser {
-                id: &user.id,
-                keycloak_sub: Some("some other sub".to_owned()),
+                id: "some other sub".to_owned(),
                 email: None,
             },
         )
@@ -113,8 +112,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .update_user(
             &ctx,
             &UpdateUser {
-                id: &unknown_id,
-                keycloak_sub: None,
+                id: unknown_id,
                 email: Some(fixtures::user::TOM_EMAIL.to_owned()),
             },
         )
@@ -127,7 +125,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     //Assign unknown home node throws Not Found and leaves the user pending
     let err = writer
-        .assign_home_node(&ctx, &user.id, &unknown_id)
+        .assign_home_node(&ctx, &user.id, unknown_id)
         .await
         .expect_err("unknown node id should throw error");
     assert!(
@@ -170,8 +168,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .update_user(
             &ctx,
             &UpdateUser {
-                id: &user.id,
-                keycloak_sub: None,
+                id: user.id,
                 email: Some(fixtures::user::TOM_EMAIL.to_owned()),
             },
         )
@@ -187,7 +184,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .await
         .expect("deactivated user should be returned");
     assert_eq!(deactivated.id, user.id);
-    assert_eq!(deactivated.keycloak_sub, sub_division::user::DAN_SUB);
+    assert_eq!(deactivated.id, sub_division::user::DAN_SUB);
     assert_eq!(deactivated.email, fixtures::user::TOM_EMAIL);
     assert_eq!(deactivated.home_node_id, Some(fixtures::node::CLIENT_B));
     assert_eq!(deactivated.status, UserStatus::Disabled);
@@ -223,7 +220,7 @@ async fn test_deactivate_pending_user(pool: PgPool) -> Result<(), Box<dyn std::e
         .insert_user(
             &ctx,
             &NewUser {
-                keycloak_sub: "never placed".to_owned(),
+                id: "never placed".to_owned(),
                 email: "never.placed@example.com".to_owned(),
             },
         )
@@ -250,7 +247,7 @@ async fn test_list_pending_users(pool: PgPool) -> Result<(), Box<dyn std::error:
         .insert_user(
             &ctx,
             &NewUser {
-                keycloak_sub: "pending one".to_owned(),
+                id: "pending one".to_owned(),
                 email: "pending.one@example.com".to_owned(),
             },
         )
@@ -259,7 +256,7 @@ async fn test_list_pending_users(pool: PgPool) -> Result<(), Box<dyn std::error:
         .insert_user(
             &ctx,
             &NewUser {
-                keycloak_sub: "pending two".to_owned(),
+                id: "pending two".to_owned(),
                 email: "pending.two@example.com".to_owned(),
             },
         )

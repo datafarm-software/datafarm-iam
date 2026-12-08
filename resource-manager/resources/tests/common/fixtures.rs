@@ -63,29 +63,30 @@ pub mod node {
     pub const DEL_EMPTY_NAME: &str = "DelEmpty";
 }
 
+/// User ids are Keycloak user ids (the token `sub`): opaque text, never parsed.
+/// BOB uses the composite `f:` form Keycloak gives federated (LDAP) users, so
+/// nothing under test can assume a UUID.
 pub mod user {
     use super::*;
 
-    pub const DF_USER: Uuid = uuid!("10000000-0000-0000-0000-000000000001");
-    pub const BOB: Uuid = uuid!("10000000-0000-0000-0000-000000000002");
-    pub const TOM: Uuid = uuid!("10000000-0000-0000-0000-000000000003");
+    pub const DF_USER: &str = "seed-user-df";
+    pub const BOB: &str = "f:seed-ldap:bob";
+    pub const TOM: &str = "seed-user-tom";
     /// Only present with the node_deletions fixture.
-    pub const DEL_HOMED: Uuid = uuid!("10000000-0000-0000-0000-000000000004");
-    pub const UNASSIGNED_USER: Uuid = uuid!("10000000-0000-0000-0000-000000000009");
-
-    pub const DF_USER_SUB: &str = "seed-sub-df";
-    pub const BOB_SUB: &str = "seed-sub-bob";
-    pub const TOM_SUB: &str = "seed-sub-tom";
-    pub const DEL_HOMED_SUB: &str = "seed-sub-homed";
-    pub const UNASSIGNED_USER_SUB: &str = "seed-sub-unassigned";
+    pub const DEL_HOMED: &str = "seed-user-del-homed";
+    /// Active, homed at DataFarm, holds no grants.
+    pub const UNASSIGNED_USER: &str = "seed-user-unassigned";
+    /// Pending: exists in Keycloak but has no home node yet.
+    pub const PENDING_USER: &str = "seed-user-pending";
 
     pub const DF_USER_EMAIL: &str = "df@datafarm.co.za";
     pub const BOB_EMAIL: &str = "bob@companya.com";
     pub const TOM_EMAIL: &str = "tom@clienta.com";
     pub const DEL_HOMED_EMAIL: &str = "homed@clientb.com";
     pub const UNASSIGNED_USER_EMAIL: &str = "user@unassigned.com";
+    pub const PENDING_USER_EMAIL: &str = "pending@datafarm.co.za";
 
-    // Home nodes
+    // Home nodes (the pending user has none)
     pub const DF_USER_HOME: Uuid = node::DATAFARM;
     pub const BOB_HOME: Uuid = node::COMPANY_A;
     pub const TOM_HOME: Uuid = node::CLIENT_A;

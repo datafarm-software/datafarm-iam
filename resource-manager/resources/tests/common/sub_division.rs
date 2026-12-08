@@ -15,6 +15,6 @@ pub mod node {
 }
 
 pub mod user {
-    pub const DAN_SUB: &str = "seed-sub-dan";
+    pub const DAN_ID: &str = "seed-user-dan";
     pub const DAN_EMAIL: &str = "dan@clienta.com";
 }
