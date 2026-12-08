@@ -1,9 +1,12 @@
 use axum::Router;
-use resources_api::routes::keycloak_events;
+use resources_api::routes::keycloak_events::kc_router;
 
 #[tokio::main]
 async fn main() {
-    let app = Router::new().route("/webhook", post(keycloak_webhook));
+    let kc_events_secret =
+        std::env::var("KEYCLOAK_WEBHOOK_SECRET").expect("KEYCLOAK_WEBHOOK_SECRET must be set");
+    let kc_events = kc_router(kc_events_secret);
+    let app = Router::new().merge(kc_events);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
     println!("listening on http://0.0.0.0:3001/webhook");
