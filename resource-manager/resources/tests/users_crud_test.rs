@@ -17,7 +17,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     //Retrieve non existent user returns Not Found
     let err = writer
-        .get_user(&unknown_id)
+        .get_user(&unknown_user_id)
         .await
         .expect_err("user should not exist");
     assert!(
@@ -30,7 +30,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .insert_user(
             &ctx,
             &NewUser {
-                id: sub_division::user::DAN_SUB.to_owned(),
+                id: sub_division::user::DAN_ID.to_owned(),
                 email: sub_division::user::DAN_EMAIL.to_owned(),
             },
         )
@@ -57,7 +57,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .insert_user(
             &ctx,
             &NewUser {
-                id: sub_division::user::DAN_SUB.to_owned(),
+                id: sub_division::user::DAN_ID.to_owned(),
                 email: "different email".to_owned(),
             },
         )
@@ -71,7 +71,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     //Retrieve
     let got = writer.get_user(&user.id).await.expect("user should exist");
     assert_eq!(got, user);
-    assert_eq!(got.id, sub_division::user::DAN_SUB);
+    assert_eq!(got.id, sub_division::user::DAN_ID);
     assert_eq!(got.email, sub_division::user::DAN_EMAIL);
 
     //Update profile fields on a pending user: still pending, still no node
@@ -79,14 +79,14 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .update_user(
             &ctx,
             &UpdateUser {
-                id: user.id,
+                id: user.id.clone(),
                 email: Some("new email".to_owned()),
             },
         )
         .await
         .expect("update should return user if succeeded");
     assert_eq!(updated.id, user.id);
-    assert_eq!(updated.id, sub_division::user::DAN_SUB);
+    assert_eq!(updated.id, sub_division::user::DAN_ID);
     assert_eq!(updated.email, "new email");
     assert_eq!(updated.status, UserStatus::Pending);
     assert_eq!(updated.home_node_id, None);
@@ -112,7 +112,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .update_user(
             &ctx,
             &UpdateUser {
-                id: unknown_id,
+                id: unknown_user_id.clone(),
                 email: Some(fixtures::user::TOM_EMAIL.to_owned()),
             },
         )
@@ -125,7 +125,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     //Assign unknown home node throws Not Found and leaves the user pending
     let err = writer
-        .assign_home_node(&ctx, &user.id, unknown_id)
+        .assign_home_node(&ctx, &user.id, &unknown_node_id)
         .await
         .expect_err("unknown node id should throw error");
     assert!(
@@ -138,7 +138,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     //Assign home node to unknown user throws Not Found
     let err = writer
-        .assign_home_node(&ctx, &unknown_id, &fixtures::node::CLIENT_A)
+        .assign_home_node(&ctx, &unknown_user_id, &fixtures::node::CLIENT_A)
         .await
         .expect_err("unknown user id should throw error");
     assert!(
@@ -168,7 +168,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .update_user(
             &ctx,
             &UpdateUser {
-                id: user.id,
+                id: user.id.clone(),
                 email: Some(fixtures::user::TOM_EMAIL.to_owned()),
             },
         )
@@ -184,7 +184,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
         .await
         .expect("deactivated user should be returned");
     assert_eq!(deactivated.id, user.id);
-    assert_eq!(deactivated.id, sub_division::user::DAN_SUB);
+    assert_eq!(deactivated.id, sub_division::user::DAN_ID);
     assert_eq!(deactivated.email, fixtures::user::TOM_EMAIL);
     assert_eq!(deactivated.home_node_id, Some(fixtures::node::CLIENT_B));
     assert_eq!(deactivated.status, UserStatus::Disabled);
@@ -199,7 +199,7 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
 
     //Deactivate unknown user throws Not Found
     let err = writer
-        .deactivate_user(&ctx, &unknown_id)
+        .deactivate_user(&ctx, &unknown_user_id)
         .await
         .expect_err("deactivating an unknown user should throw error");
     assert!(
