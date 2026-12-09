@@ -13,7 +13,7 @@ impl IamReader {
         Ok(Self { pool })
     }
 
-    pub async fn accessible_devices(&self, user_id: Uuid) -> Result<Vec<String>, Error> {
+    pub async fn accessible_devices(&self, user_id: String) -> Result<Vec<String>, Error> {
         let mut conn = self.pool.acquire().await?;
         let device_ids: Vec<String> =
             sqlx::query_scalar("SELECT device_id FROM iam_api_v1.accessible_devices($1)")

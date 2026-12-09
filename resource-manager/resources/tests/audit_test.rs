@@ -13,7 +13,7 @@ struct AuditRow {
     action: String,
     op: String,
     actor_id: Option<Uuid>,
-    subject_user_id: Option<Uuid>,
+    subject_user_id: Option<String>,
     scopes: i32,
     changes: String,
 }
@@ -82,10 +82,10 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: &fixtures::user::TOM,
+                user_id: fixtures::user::TOM,
                 node_id: &fixtures::node::CLIENT_B,
                 role: Role::Member,
-                granted_by: Some(&fixtures::user::DF_USER),
+                granted_by: Some(fixtures::user::DF_USER),
                 expires_at: None,
             },
         )
@@ -95,7 +95,10 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
     assert_eq!(rows.len(), 2, "got {rows:?}");
     assert_eq!(rows[0].action, "grant.create");
     assert_eq!(rows[1].action, "grant.revoke");
-    assert_eq!(rows[1].subject_user_id, Some(fixtures::user::TOM));
+    assert_eq!(
+        rows[1].subject_user_id,
+        Some(fixtures::user::TOM.to_owned())
+    );
     assert!(rows[1].changes.contains("revoked_at"));
     Ok(())
 }

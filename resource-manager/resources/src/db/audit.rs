@@ -46,7 +46,7 @@ pub struct AuditContext {
     pub action: Option<String>,
     pub actor: Actor,
     /// Support staff acting inside a tenant: the tenant user being acted for.
-    pub on_behalf_of: Option<Uuid>,
+    pub on_behalf_of: Option<String>,
     /// The grant that permitted this action, as resolved by the policy layer.
     pub authorized_via: Option<Uuid>,
     pub channel: Channel,
@@ -79,7 +79,7 @@ impl AuditContext {
         }
     }
 
-    pub fn on_behalf_of(mut self, user_id: Uuid) -> Self {
+    pub fn on_behalf_of(mut self, user_id: String) -> Self {
         self.on_behalf_of = Some(user_id);
         self
     }
@@ -136,7 +136,7 @@ pub(crate) async fn begin(
     let mut tx = pool.begin().await?;
     sqlx::query(SET_CONTEXT)
         .bind(actor)
-        .bind(ctx.on_behalf_of.map(|u| u.to_string()))
+        .bind(ctx.on_behalf_of.clone().map(|u| u.to_string()))
         .bind(ctx.authorized_via.map(|u| u.to_string()))
         .bind(&ctx.action)
         .bind(&ctx.reason)

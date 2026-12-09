@@ -55,7 +55,7 @@ CREATE TABLE iam.audit_log (
   reason          text,
 
   -- affected
-  subject_user_id uuid REFERENCES iam.users(id),                -- whose access/identity is affected
+  subject_user_id text PRIMARY KEY NOT NULL UNIQUE REFERENCES iam.users(id),                -- whose access/identity is affected
   scope_node_id   uuid,                                         -- no FK: nodes get deleted
   scope_paths     ltree[] NOT NULL DEFAULT '{}',
 
