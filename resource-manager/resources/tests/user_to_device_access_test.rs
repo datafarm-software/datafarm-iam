@@ -42,6 +42,8 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
             },
         )
         .await?;
+    // Placing the user activates them; without this they are pending and invisible to the reader
+    writer.assign_home_node(&ctx, &user.id, &node.id).await?;
 
     // Move Device to Sub Division.
     writer

@@ -58,7 +58,7 @@ CREATE TABLE iam.users (
   home_node_id uuid REFERENCES iam.nodes(id),
   created_at   timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT active_users_have_a_home
-    CHECK (status = 'pending' OR home_node_id IS NOT NULL)
+    CHECK (status <> 'active' OR home_node_id IS NOT NULL)
 );
 
 CREATE INDEX users_pending_idx ON iam.users (id) WHERE status = 'pending';
