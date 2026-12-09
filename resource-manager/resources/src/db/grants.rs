@@ -29,10 +29,10 @@ impl Role {
 /// staff acting on behalf of a tenant admin).
 #[derive(Debug, Clone)]
 pub struct NewGrant<'a> {
-    pub user_id: &'a Uuid,
+    pub user_id: &'a str,
     pub node_id: &'a Uuid,
     pub role: Role,
-    pub granted_by: Option<&'a Uuid>,
+    pub granted_by: Option<&'a str>,
     /// None = never expires.
     pub expires_at: Option<DateTime<Utc>>,
 }
@@ -50,10 +50,10 @@ pub struct UpdateGrant<'a> {
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Grant {
     pub id: Uuid,
-    pub user_id: Uuid,
+    pub user_id: String,
     pub node_id: Uuid,
     pub role: Role,
-    pub granted_by: Option<Uuid>,
+    pub granted_by: Option<String>,
     pub granted_at: DateTime<Utc>,
     pub expires_at: Option<DateTime<Utc>>,
     pub revoked_at: Option<DateTime<Utc>>,
@@ -106,7 +106,7 @@ impl IamWriter {
 
     pub async fn get_user_grants(
         &self,
-        user_id: &Uuid,
+        user_id: &str,
         active_only: bool,
     ) -> Result<Vec<Grant>, Error> {
         let mut tx = self.pool.begin().await?;

@@ -72,10 +72,11 @@ CREATE INDEX devices_node_idx ON iam.devices (node_id);
 
 CREATE TABLE iam.grants (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id    uuid NOT NULL REFERENCES iam.users(id),
+  user_id    text PRIMARY KEY NOT NULL UNIQUE REFERENCES iam.users(id)-- the Keycloak user id (token `sub`), assigned by Keycloak,
+,
   node_id    uuid NOT NULL REFERENCES iam.nodes(id),
   role       text NOT NULL CHECK (role IN ('admin', 'manager', 'member')),
-  granted_by uuid REFERENCES iam.users(id),          -- NULL = system / bootstrap
+  granted_by text PRIMARY KEY NOT NULL UNIQUE REFERENCES iam.users(id),-- NULL = system / bootstrap
   granted_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz,
   revoked_at timestamptz                             -- soft revoke
