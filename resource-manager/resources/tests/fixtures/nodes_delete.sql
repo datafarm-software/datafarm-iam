@@ -39,12 +39,12 @@
 
   -- ----------------------------------------------------------------- users
   -- Homed on ...0015. No grants, so the home node is its only attachment.
-  INSERT INTO iam.users (id, keycloak_sub, email, home_node_id) VALUES
-    ('10000000-0000-0000-0000-000000000004','seed-sub-homed',
-        'homed@clientb.com', '00000000-0000-0000-0000-000000000015');
+  INSERT INTO iam.users (id, email, status, home_node_id) VALUES
+    ('seed-user-del-homed', 'homed@clientb.com', 'active',
+        '00000000-0000-0000-0000-000000000015');
 
   -- ---------------------------------------------------------------- grants
   -- BOB's home is CompanyA, so this grant is the only thing attached to ...0014.
   INSERT INTO iam.grants (user_id, node_id, role, granted_by, expires_at) VALUES
-    ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000014',
-        'member', '10000000-0000-0000-0000-000000000001', NULL);
+    ('f:seed-ldap:bob', '00000000-0000-0000-0000-000000000014',
+        'member', 'seed-user-df', NULL);
