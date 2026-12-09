@@ -2,19 +2,19 @@ use axum::Router;
 use resources::writer::IamWriter;
 use resources_api::routes::keycloak_events::kc_router;
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use std::env;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    dotenvy::dotenv().ok();
     let (tx, rx) = mpsc::channel(1024);
     let kc_events_secret =
-        env::var("KEYCLOAK_WEBHOOK_SECRET").expect("KEYCLOAK_WEBHOOK_SECRET must be set");
+        std::env::var("KEYCLOAK_WEBHOOK_SECRET").expect("KEYCLOAK_WEBHOOK_SECRET must be set");
     let kc_events = kc_router(kc_events_secret, tx);
     let app = Router::new().merge(kc_events);
-    let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let pool: PgPool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&database_url)

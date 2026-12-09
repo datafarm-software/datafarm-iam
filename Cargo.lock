@@ -1154,6 +1154,7 @@ name = "resources-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "dotenvy",
  "hex",
  "hmac",
  "http",
