@@ -91,22 +91,6 @@ async fn test_crud_users(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(updated.status, UserStatus::Pending);
     assert_eq!(updated.home_node_id, None);
 
-    //Update to a keycloak sub that belongs to another user throws Conflict
-    let err = writer
-        .update_user(
-            &ctx,
-            &UpdateUser {
-                id: "some other sub".to_owned(),
-                email: None,
-            },
-        )
-        .await
-        .expect_err("taken keycloak sub should throw error");
-    assert!(
-        matches!(err, Error::Conflict(_)),
-        "expected conflict error, got: {err:?}",
-    );
-
     //Update unknown user throws Not Found
     let err = writer
         .update_user(

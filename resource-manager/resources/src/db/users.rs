@@ -4,7 +4,7 @@ use crate::writer::IamWriter;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-/// Mirrors the Postgres enum iam.users_status.
+/// Mirrors the Postgres enum iam.user_status.
 ///
 /// Lifecycle:
 ///   insert_user          -> Pending  (no home node yet)
@@ -13,7 +13,7 @@ use uuid::Uuid;
 ///
 /// The database enforces that an Active user always has a home node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
-#[sqlx(type_name = "iam.users_status", rename_all = "lowercase")]
+#[sqlx(type_name = "iam.user_status", rename_all = "lowercase")]
 pub enum UserStatus {
     Pending,
     Active,
@@ -158,7 +158,7 @@ impl IamWriter {
             "UPDATE iam.users
                 SET status = 'disabled'
               WHERE id = $1
-              RETURNING id, id, email, home_node_id, status, created_at",
+              RETURNING id, email, home_node_id, status, created_at",
         )
         .bind(user_id)
         .fetch_one(tx.as_mut())
