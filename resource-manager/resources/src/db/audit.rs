@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Actor {
-    User(Uuid),
+    User(String),
     /// Bootstrap, fixtures, ops tooling. Stored as `actor_id = NULL`.
     System,
 }
@@ -53,7 +53,7 @@ pub struct AuditContext {
 }
 
 impl AuditContext {
-    pub fn user(id: Uuid, channel: Channel, origin: Origin) -> Self {
+    pub fn user(id: String, channel: Channel, origin: Origin) -> Self {
         Self {
             actor: Actor::User(id),
             channel,
@@ -128,7 +128,7 @@ pub(crate) async fn begin(
     pool: &PgPool,
     ctx: &AuditContext,
 ) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
-    let actor = match ctx.actor {
+    let actor = match &ctx.actor {
         Actor::User(id) => id.to_string(),
         Actor::System => "system".to_owned(),
     };

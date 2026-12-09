@@ -23,9 +23,9 @@ pub struct UserEvent {
     pub event_id: Uuid,
     pub realm: String,
     /// Keycloak user id (`resourceId`).
-    pub user_id: Uuid,
+    pub user_id: String,
     /// Keycloak authDetails.userId
-    pub admin_id: Uuid,
+    pub admin_id: String,
     /// Keycloak's `time` (epoch millis). Useful to discard stale updates.
     pub occurred_at_ms: i64,
 }
@@ -87,12 +87,12 @@ struct WireEvent {
     #[serde(default, deserialize_with = "nested_json")]
     representation: Option<WireUser>,
     #[serde(rename = "authDetails", deserialize_with = "extract_admin_id")]
-    admin_id: Uuid,
+    admin_id: String,
     #[serde(rename = "type")]
     event_type: String,
     uid: Uuid,
     realm_name: String,
-    resource_id: Uuid,
+    resource_id: String,
     time: i64,
 }
 
@@ -121,7 +121,7 @@ where
         .transpose()
 }
 
-fn extract_admin_id<'de, D>(d: D) -> Result<Uuid, D::Error>
+fn extract_admin_id<'de, D>(d: D) -> Result<String, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -129,7 +129,7 @@ where
     #[derive(Deserialize)]
     struct AuthDetails {
         #[serde(rename = "userId")]
-        user_id: Uuid,
+        user_id: String,
     }
     // Deserialize the nested object and return the inner field
     let details = AuthDetails::deserialize(d)?;
