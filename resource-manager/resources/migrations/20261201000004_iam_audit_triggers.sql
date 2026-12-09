@@ -42,8 +42,8 @@ CREATE TABLE iam.audit_log (
   db_role         text        NOT NULL DEFAULT session_user,    -- login role that actually connected
 
   -- who
-  actor_id        uuid REFERENCES iam.users(id),                -- NULL = system
-  on_behalf_of    uuid REFERENCES iam.users(id),                -- support staff acting inside a tenant
+  actor_id        text REFERENCES iam.users(id),                -- NULL = system
+  on_behalf_of    text REFERENCES iam.users(id),                -- support staff acting inside a tenant
   authorized_via  uuid,                                         -- grant id that permitted the action
 
   -- what
@@ -55,8 +55,8 @@ CREATE TABLE iam.audit_log (
   reason          text,
 
   -- affected
-  subject_user_id text PRIMARY KEY NOT NULL UNIQUE REFERENCES iam.users(id),                -- whose access/identity is affected
-  scope_node_id   uuid,                                         -- no FK: nodes get deleted
+  subject_user_id text REFERENCES iam.users(id), -- whose access/identity is affected
+  scope_node_id   uuid, -- no FK: nodes get deleted
   scope_paths     ltree[] NOT NULL DEFAULT '{}',
 
   -- origin
@@ -129,9 +129,9 @@ BEGIN
     RAISE EXCEPTION 'audit actor is required (a user uuid, or ''system'')';
   END IF;
   -- Fail here, at the start of the transaction, rather than at the first write.
-  IF p_actor <> 'system' THEN PERFORM p_actor::uuid; END IF;
-  IF p_on_behalf_of   IS NOT NULL AND p_on_behalf_of   <> '' THEN PERFORM p_on_behalf_of::uuid;   END IF;
-  IF p_authorized_via IS NOT NULL AND p_authorized_via <> '' THEN PERFORM p_authorized_via::uuid; END IF;
+  IF p_actor <> 'system' THEN PERFORM p_actor; END IF;
+  IF p_on_behalf_of   IS NOT NULL AND p_on_behalf_of   <> '' THEN PERFORM p_on_behalf_of;   END IF;
+  IF p_authorized_via IS NOT NULL AND p_authorized_via <> '' THEN PERFORM p_authorized_via; END IF;
 
   PERFORM set_config('app.actor_id',       p_actor,                         true),
           set_config('app.on_behalf_of',   COALESCE(p_on_behalf_of,   ''),  true),
@@ -163,7 +163,7 @@ DECLARE
   nj        jsonb;
   r         jsonb;
   chg       jsonb;
-  subject   uuid;
+  subject   text;
   old_scope uuid;
   new_scope uuid;
   paths     ltree[] := '{}';
@@ -197,8 +197,8 @@ BEGIN
 
   -- Whose access or identity this affects.
   subject := CASE tbl
-               WHEN 'user'  THEN (r ->> 'id')::uuid
-               WHEN 'grant' THEN (r ->> 'user_id')::uuid
+               WHEN 'user'  THEN r ->> 'id'
+               WHEN 'grant' THEN r ->> 'user_id'
              END;
 
   -- Which node(s) the change sits under.
@@ -249,7 +249,7 @@ BEGIN
     on_behalf_of, authorized_via, reason,
     trace_id, request_id, session_id, source_ip, user_agent, channel)
   VALUES (
-    CASE WHEN actor = 'system' THEN NULL ELSE actor::uuid END,
+    CASE WHEN actor = 'system' THEN NULL ELSE actor END,
     act,
     left(TG_OP, 1),
     tbl,
@@ -258,7 +258,7 @@ BEGIN
     subject,
     COALESCE(new_scope, old_scope),
     paths,
-    iam.audit_ctx('on_behalf_of')::uuid,
+    iam.audit_ctx('on_behalf_of'),
     iam.audit_ctx('authorized_via')::uuid,
     iam.audit_ctx('reason'),
     iam.audit_ctx('trace_id'),

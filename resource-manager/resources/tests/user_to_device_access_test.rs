@@ -37,9 +37,8 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
         .insert_user(
             &ctx,
             &NewUser {
-                keycloak_sub: sub_division::user::DAN_SUB.to_owned(),
+                id: sub_division::user::DAN_ID.to_owned(),
                 email: sub_division::user::DAN_EMAIL.to_owned(),
-                home_node_id: node.id,
             },
         )
         .await?;
@@ -57,19 +56,25 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
 
     // Assert everyone has access to device, except Dan because no grant yet.
     {
-        let device_ids: Vec<String> = reader.accessible_devices(fixtures::user::DF_USER).await?;
+        let device_ids: Vec<String> = reader
+            .accessible_devices(fixtures::user::DF_USER.to_owned())
+            .await?;
         assert_eq!(device_ids, vec![fixtures::device::DEV_1001]);
     }
     {
-        let device_ids: Vec<String> = reader.accessible_devices(fixtures::user::BOB).await?;
+        let device_ids: Vec<String> = reader
+            .accessible_devices(fixtures::user::BOB.to_owned())
+            .await?;
         assert_eq!(device_ids, vec![fixtures::device::DEV_1001]);
     }
     {
-        let device_ids: Vec<String> = reader.accessible_devices(fixtures::user::TOM).await?;
+        let device_ids: Vec<String> = reader
+            .accessible_devices(fixtures::user::TOM.to_owned())
+            .await?;
         assert_eq!(device_ids, vec![fixtures::device::DEV_1001]);
     }
     {
-        let device_ids: Vec<String> = reader.accessible_devices(user.id).await?;
+        let device_ids: Vec<String> = reader.accessible_devices(user.id.clone()).await?;
         assert!(
             device_ids.is_empty(),
             "expected no accessible devices, got {device_ids:?}"
@@ -83,7 +88,7 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
                 user_id: &user.id,
                 node_id: &node.id,
                 role: Role::Member,
-                granted_by: Some(&fixtures::user::DF_USER),
+                granted_by: Some(fixtures::user::DF_USER),
                 expires_at: None,
             },
         )
@@ -95,7 +100,9 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
     }
     {
         // Assert DF User still has access
-        let device_ids: Vec<String> = reader.accessible_devices(fixtures::user::DF_USER).await?;
+        let device_ids: Vec<String> = reader
+            .accessible_devices(fixtures::user::DF_USER.to_owned())
+            .await?;
         assert_eq!(device_ids, vec![fixtures::device::DEV_1001]);
     }
     Ok(())

@@ -52,10 +52,11 @@ CREATE INDEX nodes_parent_idx ON iam.nodes (parent_id);
 CREATE TYPE iam.user_status AS ENUM ('pending', 'active', 'disabled');
 
 CREATE TABLE iam.users (
-  id           text PRIMARY KEY NOT NULL UNIQUE-- the Keycloak user id (token `sub`), assigned by Keycloak,
+  id           text PRIMARY KEY NOT NULL UNIQUE, -- the Keycloak user id (token `sub`), assigned by Keycloak
   email        text NOT NULL,
   status       iam.user_status NOT NULL DEFAULT 'pending',
   home_node_id uuid REFERENCES iam.nodes(id),
+  created_at   timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT active_users_have_a_home
     CHECK (status = 'pending' OR home_node_id IS NOT NULL)
 );
@@ -72,11 +73,10 @@ CREATE INDEX devices_node_idx ON iam.devices (node_id);
 
 CREATE TABLE iam.grants (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id    text PRIMARY KEY NOT NULL UNIQUE REFERENCES iam.users(id)-- the Keycloak user id (token `sub`), assigned by Keycloak,
-,
+  user_id    text NOT NULL UNIQUE REFERENCES iam.users(id), -- the Keycloak user id (token `sub`), assigned by Keycloak
   node_id    uuid NOT NULL REFERENCES iam.nodes(id),
   role       text NOT NULL CHECK (role IN ('admin', 'manager', 'member')),
-  granted_by text PRIMARY KEY NOT NULL UNIQUE REFERENCES iam.users(id),-- NULL = system / bootstrap
+  granted_by text NOT NULL UNIQUE REFERENCES iam.users(id),-- NULL = system / bootstrap
   granted_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz,
   revoked_at timestamptz                             -- soft revoke

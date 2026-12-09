@@ -1,6 +1,5 @@
 use crate::error::Error;
 use sqlx::{Connection, PgPool};
-use uuid::Uuid;
 
 pub struct IamReader {
     pool: PgPool,

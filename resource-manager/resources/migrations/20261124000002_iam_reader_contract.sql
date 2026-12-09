@@ -38,7 +38,7 @@ CREATE VIEW iam_api_v1.device_placement AS
 -- home_org_id = nearest ancestor-or-self org boundary of the home node: the tenant's
 -- identifier in the identity provider, matching the org claim in the user's token.
 CREATE FUNCTION iam_api_v1.user_context(p_sub text)
-RETURNS TABLE (user_id uuid, status text, home_node_id uuid, home_org_id text)
+RETURNS TABLE (user_id text, status text, home_node_id uuid, home_org_id text)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = iam, public, pg_temp AS $$
   SELECT u.id,
@@ -51,11 +51,11 @@ SET search_path = iam, public, pg_temp AS $$
            LIMIT 1)
     FROM users u
     LEFT JOIN nodes hn ON hn.id = u.home_node_id
-   WHERE u.keycloak_sub = p_sub
+   WHERE u.id = p_sub
 $$;
 
 -- The user's active grants with node paths: the compact scope a service can cache.
-CREATE FUNCTION iam_api_v1.scope(p_user uuid)
+CREATE FUNCTION iam_api_v1.scope(p_user text)
 RETURNS TABLE (grant_id uuid, node_id uuid, node_path text, role text, expires_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = iam, public, pg_temp AS $$
@@ -71,7 +71,7 @@ $$;
 
 -- Roles the user holds on one device (grants on the device's node or any ancestor).
 -- Zero rows = no access.
-CREATE FUNCTION iam_api_v1.roles_on_device(p_user uuid, p_device text)
+CREATE FUNCTION iam_api_v1.roles_on_device(p_user text, p_device text)
 RETURNS SETOF text
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = iam, public, pg_temp AS $$
@@ -89,7 +89,7 @@ $$;
 -- Every device the user can reach, one row per (device, role). Join your own tables
 -- against this, or page with:
 --   SELECT * FROM iam_api_v1.accessible_devices($1) WHERE device_id > $2 ORDER BY device_id LIMIT $3
-CREATE FUNCTION iam_api_v1.accessible_devices(p_user uuid)
+CREATE FUNCTION iam_api_v1.accessible_devices(p_user text)
 RETURNS TABLE (device_id text, role text)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = iam, public, pg_temp AS $$
@@ -112,7 +112,7 @@ GRANT USAGE ON SCHEMA iam_api_v1 TO iam_reader;
 GRANT SELECT ON iam_api_v1.meta, iam_api_v1.device_placement TO iam_reader;
 GRANT EXECUTE ON FUNCTION
   iam_api_v1.user_context(text),
-  iam_api_v1.scope(uuid),
-  iam_api_v1.roles_on_device(uuid, text),
-  iam_api_v1.accessible_devices(uuid)
+  iam_api_v1.scope(text),
+  iam_api_v1.roles_on_device(text, text),
+  iam_api_v1.accessible_devices(text)
 TO iam_reader;
