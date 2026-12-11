@@ -12,7 +12,6 @@ pub struct NewNode {
     /// None = a root node.
     pub parent_id: Option<Uuid>,
     pub name: String,
-    pub tags: Vec<String>,
     /// Some(..) marks this node as a tenant (org) boundary.
     pub keycloak_org_id: Option<String>,
 }
@@ -21,14 +20,13 @@ pub struct NewNode {
 ///
 /// `path` is an ltree in Postgres, which sqlx can't decode, so every query that returns
 /// it must cast: `path::text AS path`. Example column list:
-///   id, parent_id, path::text AS path, name, tags, keycloak_org_id, created_at
+///   id, parent_id, path::text AS path, name, keycloak_org_id, created_at
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Node {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
     pub path: String,
     pub name: String,
-    pub tags: Vec<String>,
     pub keycloak_org_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
@@ -37,7 +35,6 @@ pub struct Node {
 pub struct UpdateNode<'a> {
     pub id: &'a Uuid,
     pub name: String,
-    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -50,13 +47,12 @@ impl IamWriter {
     pub async fn insert_node(&self, ctx: &AuditContext, n: &NewNode) -> Result<Node, Error> {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let node = sqlx::query_as::<_, Node>(
-            "INSERT INTO iam.nodes (parent_id, name, tags, keycloak_org_id)\
-                VALUES ($1, $2, $3, $4)
+            "INSERT INTO iam.nodes (parent_id, name, keycloak_org_id)\
+                VALUES ($1, $2, $3)
                 RETURNING *, path::text AS path",
         )
         .bind(n.parent_id)
         .bind(&n.name)
-        .bind(&n.tags)
         .bind(&n.keycloak_org_id)
         .fetch_one(tx.as_mut())
         .await
@@ -85,14 +81,12 @@ impl IamWriter {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let node = sqlx::query_as::<_, Node>(
             "UPDATE iam.nodes
-            SET name = COALESCE($2, name),
-                tags = COALESCE($3, tags)
+            SET name = COALESCE($2, name)
             WHERE id = $1
             RETURNING *, path::text AS path",
         )
         .bind(n.id)
         .bind(&n.name)
-        .bind(&n.tags)
         .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
@@ -133,7 +127,7 @@ impl IamWriter {
 
     pub async fn get_node(&self, node_id: &Uuid) -> Result<Node, Error> {
         let node = sqlx::query_as::<_, Node>(
-            "SELECT id, parent_id, path::text as path, name, tags, keycloak_org_id, created_at
+            "SELECT id, parent_id, path::text as path, name, keycloak_org_id, created_at
             FROM iam.nodes WHERE id = $1",
         )
         .bind(node_id)

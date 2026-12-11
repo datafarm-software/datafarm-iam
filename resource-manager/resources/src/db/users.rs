@@ -167,4 +167,29 @@ impl IamWriter {
         tx.commit().await?;
         Ok(user)
     }
+
+    /// Restores a disabled user: `active` if they have a home node, otherwise
+    /// `pending`. Users in any other status are left untouched. Returns the
+    /// user only when a change was made.
+    pub async fn restore_user(
+        &self,
+        ctx: &AuditContext,
+        user_id: &str,
+    ) -> Result<Option<User>, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let user = sqlx::query_as::<_, User>(
+            "UPDATE iam.users
+                SET status = CASE WHEN home_node_id IS NOT NULL
+                                  THEN 'active'::iam.user_status
+                                  ELSE 'pending'::iam.user_status END
+              WHERE id = $1 AND status = 'disabled'
+              RETURNING id, email, home_node_id, status, created_at",
+        )
+        .bind(user_id)
+        .fetch_optional(tx.as_mut())
+        .await
+        .map_err(map_user_error)?;
+        tx.commit().await?;
+        Ok(user)
+    }
 }

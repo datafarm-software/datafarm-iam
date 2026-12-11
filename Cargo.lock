@@ -680,6 +680,9 @@ dependencies = [
 name = "iam-reader"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror",
  "uuid",
@@ -1137,6 +1140,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "dotenvy",
  "hex",
  "hmac",
  "iam-reader",

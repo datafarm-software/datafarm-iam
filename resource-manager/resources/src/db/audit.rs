@@ -45,8 +45,8 @@ pub struct AuditContext {
     /// transaction touches a single kind of row.
     pub action: Option<String>,
     pub actor: Actor,
-    /// Support staff acting inside a tenant: the tenant user being acted for.
-    pub on_behalf_of: Option<String>,
+    /// OAuth client (`azp` claim) the request came through.
+    pub azp: Option<String>,
     /// The grant that permitted this action, as resolved by the policy layer.
     pub authorized_via: Option<Uuid>,
     pub channel: Channel,
@@ -58,7 +58,7 @@ impl AuditContext {
             actor: Actor::User(id),
             channel,
             origin,
-            on_behalf_of: None,
+            azp: None,
             authorized_via: None,
             session_id: None,
             reason: None,
@@ -71,7 +71,7 @@ impl AuditContext {
             actor: Actor::System,
             channel: Channel::System,
             origin: Origin::default(),
-            on_behalf_of: None,
+            azp: None,
             authorized_via: None,
             session_id: None,
             reason: None,
@@ -79,8 +79,8 @@ impl AuditContext {
         }
     }
 
-    pub fn on_behalf_of(mut self, user_id: String) -> Self {
-        self.on_behalf_of = Some(user_id);
+    pub fn azp(mut self, client_id: impl Into<String>) -> Self {
+        self.azp = Some(client_id.into());
         self
     }
 
@@ -136,7 +136,7 @@ pub(crate) async fn begin(
     let mut tx = pool.begin().await?;
     sqlx::query(SET_CONTEXT)
         .bind(actor)
-        .bind(ctx.on_behalf_of.clone().map(|u| u.to_string()))
+        .bind(&ctx.azp)
         .bind(ctx.authorized_via.map(|u| u.to_string()))
         .bind(&ctx.action)
         .bind(&ctx.reason)

@@ -63,7 +63,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: fixtures::user::TOM,
+                user_id: fixtures::user::BOB,
                 node_id: &fixtures::node::CLIENT_B,
                 role: Role::Member,
                 granted_by: Some(fixtures::user::DF_USER),
@@ -77,7 +77,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: fixtures::user::TOM,
+                user_id: fixtures::user::BOB,
                 node_id: &fixtures::node::CLIENT_B,
                 role: Role::Member,
                 granted_by: Some(fixtures::user::DF_USER),
@@ -95,7 +95,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: fixtures::user::TOM,
+                user_id: fixtures::user::BOB,
                 node_id: unknown_id,
                 role: Role::Member,
                 granted_by: Some(fixtures::user::DF_USER),
@@ -133,7 +133,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .await
         .expect("get grant should return grant");
     assert_eq!(get_grant.id, grant.id);
-    assert_eq!(get_grant.user_id, fixtures::user::TOM);
+    assert_eq!(get_grant.user_id, fixtures::user::BOB);
     assert_eq!(get_grant.node_id, fixtures::node::CLIENT_B);
     assert_eq!(get_grant.role, Role::Member);
     assert_eq!(
@@ -144,7 +144,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     assert_eq!(get_grant.revoked_at, None);
 
     let user_grants = writer
-        .get_user_grants(fixtures::user::TOM, false)
+        .get_user_grants(fixtures::user::BOB, false)
         .await
         .expect("should return vec grants");
     // Tom should now have two grants. One for Client A, one for Client B.
@@ -203,7 +203,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .revoke_grant(&ctx, &grant.id)
         .await
         .expect("revoke should return grant");
-    assert_eq!(grant.user_id, fixtures::user::TOM);
+    assert_eq!(grant.user_id, fixtures::user::BOB);
     assert_eq!(grant.node_id, fixtures::node::CLIENT_B);
     assert_eq!(grant.role, Role::Member);
     assert_eq!(grant.granted_by, Some(fixtures::user::DF_USER.to_owned()));
@@ -219,7 +219,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     );
     //Getting only active grants should now return just one grant
     let user_grants = writer
-        .get_user_grants(fixtures::user::TOM, true)
+        .get_user_grants(fixtures::user::BOB, true)
         .await
         .expect("should return vec grants");
     assert_eq!(user_grants.len(), 1);
@@ -228,7 +228,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: fixtures::user::TOM,
+                user_id: fixtures::user::BOB,
                 node_id: &fixtures::node::CLIENT_B,
                 role: Role::Member,
                 granted_by: Some(fixtures::user::DF_USER),
@@ -240,7 +240,7 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
     assert_ne!(grant.id, new_grant.id);
     //Getting all grants should return 3. 2 active, 1 revoked.
     let user_grants = writer
-        .get_user_grants(fixtures::user::TOM, false)
+        .get_user_grants(fixtures::user::BOB, false)
         .await
         .expect("should return vec grants");
     assert_eq!(user_grants.len(), 3);
@@ -249,8 +249,8 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: fixtures::user::TOM,
-                node_id: &fixtures::node::CLIENT_B,
+                user_id: fixtures::user::BOB,
+                node_id: &fixtures::node::CLIENT_A,
                 role: Role::Manager,
                 granted_by: Some(fixtures::user::DF_USER),
                 expires_at: Some(expiry_date),
@@ -259,11 +259,11 @@ async fn test_crud_grants(pool: PgPool) -> Result<(), Box<dyn std::error::Error>
         .await
         .expect("create with expiry should return grant");
     assert_eq!(expiring.expires_at, Some(expiry_date));
-    //Active-only node listing excludes the revoked grant: member (new) + manager
+    //Active-only node listing excludes the revoked grant: only the new member grant
     let node_grants = writer
         .get_node_grants(&fixtures::node::CLIENT_B, true)
         .await
         .expect("should return vec grants");
-    assert_eq!(node_grants.len(), 2);
+    assert_eq!(node_grants.len(), 1);
     Ok(())
 }

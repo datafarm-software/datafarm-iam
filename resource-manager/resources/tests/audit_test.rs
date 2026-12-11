@@ -82,7 +82,7 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: fixtures::user::TOM,
+                user_id: fixtures::user::BOB,
                 node_id: &fixtures::node::CLIENT_B,
                 role: Role::Member,
                 granted_by: Some(fixtures::user::DF_USER),
@@ -97,7 +97,7 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
     assert_eq!(rows[1].action, "grant.revoke");
     assert_eq!(
         rows[1].subject_user_id,
-        Some(fixtures::user::TOM.to_owned())
+        Some(fixtures::user::BOB.to_owned())
     );
     assert!(rows[1].changes.contains("revoked_at"));
     Ok(())
@@ -119,7 +119,6 @@ async fn test_audit_subtree_move_writes_one_row(
             &NewNode {
                 parent_id: Some(fixtures::node::CLIENT_A),
                 name: "Audit Parent".to_owned(),
-                tags: vec![],
                 keycloak_org_id: None,
             },
         )
@@ -130,7 +129,6 @@ async fn test_audit_subtree_move_writes_one_row(
             &NewNode {
                 parent_id: Some(node.id),
                 name: "Audit Child".to_owned(),
-                tags: vec![],
                 keycloak_org_id: None,
             },
         )
@@ -197,7 +195,7 @@ async fn test_audit_skips_blocked_deletes_and_noop_updates(
         .grant_user_access(
             &ctx,
             &NewGrant {
-                user_id: &fixtures::user::TOM,
+                user_id: &fixtures::user::BOB,
                 node_id: &fixtures::node::CLIENT_B,
                 role: Role::Member,
                 granted_by: Some(&fixtures::user::DF_USER),

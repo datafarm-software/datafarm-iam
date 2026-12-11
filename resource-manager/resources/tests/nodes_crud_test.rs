@@ -31,7 +31,6 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
             &NewNode {
                 parent_id: Some(fixtures::node::CLIENT_A),
                 name: sub_division::node::SUB_DIVISION_NAME.to_owned(),
-                tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
                 keycloak_org_id: Some("org id".to_owned()),
             },
         )
@@ -44,7 +43,6 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
             &NewNode {
                 parent_id: Some(fixtures::node::CLIENT_B),
                 name: "Some New Name".to_owned(),
-                tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
                 keycloak_org_id: Some("org id".to_owned()),
             },
         )
@@ -63,10 +61,6 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(get_node.parent_id, Some(fixtures::node::CLIENT_A));
     assert_eq!(get_node.name, sub_division::node::SUB_DIVISION_NAME);
     assert_eq!(
-        node.tags,
-        vec![sub_division::node::SUB_DIVISION_TAG.to_owned()]
-    );
-    assert_eq!(
         node.path,
         fixtures::ltree_path(&[
             fixtures::node::DATAFARM,
@@ -82,7 +76,6 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
             &NewNode {
                 parent_id: Some(non_existent_node),
                 name: "Some New Name".to_owned(),
-                tags: vec![],
                 keycloak_org_id: Some("org id".to_owned()),
             },
         )
@@ -99,13 +92,11 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
             &UpdateNode {
                 id: &node.id,
                 name: "New Name".to_owned(),
-                tags: vec!["new-tag".to_owned()],
             },
         )
         .await
         .expect("update should return node");
     assert_eq!(u_node.name, "New Name".to_owned());
-    assert_eq!(u_node.tags, vec!["new-tag".to_owned()]);
     //Update on unknown node returns Not Found
     let err = writer
         .update_node(
@@ -113,7 +104,6 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
             &UpdateNode {
                 id: &non_existent_node,
                 name: "x".to_owned(),
-                tags: vec![],
             },
         )
         .await
@@ -221,14 +211,13 @@ async fn test_crud_node_limit(pool: PgPool) -> Result<(), Box<dyn std::error::Er
         .insert_node(
             &ctx,
             &NewNode {
-                parent_id: Some(uuid!("00000000-0000-0000-0000-000000000008")),
+                parent_id: Some(uuid!("00000000-0000-0000-0000-000000000012")),
                 name: sub_division::node::SUB_DIVISION_NAME.to_owned(),
-                tags: vec![sub_division::node::SUB_DIVISION_TAG.to_owned()],
                 keycloak_org_id: Some("valid org id".to_owned()),
             },
         )
         .await
-        .expect_err("should not be allowed to create node deeper than level 8");
+        .expect_err("should not be allowed to create node deeper than level 12");
     assert!(
         matches!(err, Error::NodeLimit),
         "expected a node-limit error, got: {err:?}"
