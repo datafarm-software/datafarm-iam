@@ -83,6 +83,10 @@ impl IamWriter {
                 Error::Conflict("an active grant for this user and node exists")
             }
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => Error::NotFound,
+            // grants_below_home trigger (SQLSTATE 23514): access flows only downward.
+            sqlx::Error::Database(db) if db.is_check_violation() => {
+                Error::Conflict("grant node must be at or below the user's home node")
+            }
             other => Error::Database(other),
         })?;
         tx.commit().await?;
