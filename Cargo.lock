@@ -241,6 +241,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link",
 ]
@@ -1897,6 +1898,7 @@ dependencies = [
  "hex",
  "hmac 0.13.0",
  "http",
+ "http-body-util",
  "hyper",
  "jsonwebtoken",
  "reqwest",
@@ -2915,6 +2917,7 @@ dependencies = [
  "quote",
  "regex",
  "syn 3.0.10",
+ "uuid",
 ]
 
 [[package]]

@@ -16,7 +16,7 @@ axum = "0.8"
 dotenvy = "0.15"
 hyper = { version = "1.1", features = ["full"] }
 tower = "0.5"
-utoipa = { version = "6", features = ["axum_extras"] }
+utoipa = { version = "6", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "minified", "gzip"] }
 utoipa-axum = { version = "0.3" }
 http = { version = "1.6" }
@@ -25,4 +25,9 @@ sha2 = { version = "0.11" }
 hex = { version = "0.4" }
 jsonwebtoken = { version = "10.3.0", features = ["rust_crypto"] }
 reqwest = { version = "0.13.5", features = ["json", "rustls"] }
-chrono.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+sqlx = { workspace = true, features = ["runtime-tokio", "migrate", "macros", "json"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
