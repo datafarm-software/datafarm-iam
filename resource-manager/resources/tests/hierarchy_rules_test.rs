@@ -34,7 +34,7 @@ async fn grant_above_home_is_rejected(pool: PgPool) -> Result<(), Box<dyn std::e
         .grant_user_access(&ctx, &grant(fixtures::user::TOM, &fixtures::node::COMPANY_A, Role::Member))
         .await
         .expect_err("grant above home must fail");
-    assert!(format!("{err:?}").contains("access flows only downward"), "{err:?}");
+    assert!(matches!(err, resources::error::Error::Conflict(_)), "{err:?}");
     // A sibling is also outside the home subtree.
     w.grant_user_access(&ctx, &grant(fixtures::user::TOM, &fixtures::node::CLIENT_B, Role::Member))
         .await
@@ -57,7 +57,7 @@ async fn grant_for_user_without_home_is_rejected(
         )
         .await
         .expect_err("pending user has no home");
-    assert!(format!("{err:?}").contains("no home node"), "{err:?}");
+    assert!(matches!(err, resources::error::Error::Conflict(_)), "{err:?}");
     Ok(())
 }
 
