@@ -1,0 +1,144 @@
+use axum::{
+    Json,
+    extract::{Path, State},
+};
+use chrono::{DateTime, Utc};
+use resources::db::users::{User, UserStatus};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+use crate::{
+    auth::{AppState, Caller},
+    error::{ApiError, ErrorBody},
+};
+
+#[derive(Serialize, ToSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum UserStatusDto {
+    Pending,
+    Active,
+    Disabled,
+}
+
+impl From<UserStatus> for UserStatusDto {
+    fn from(s: UserStatus) -> Self {
+        match s {
+            UserStatus::Pending => Self::Pending,
+            UserStatus::Active => Self::Active,
+            UserStatus::Disabled => Self::Disabled,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct UserDto {
+    pub id: String,
+    pub email: String,
+    pub home_node_id: Option<Uuid>,
+    pub status: UserStatusDto,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<User> for UserDto {
+    fn from(u: User) -> Self {
+        Self {
+            id: u.id,
+            email: u.email,
+            home_node_id: u.home_node_id,
+            status: u.status.into(),
+            created_at: u.created_at,
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AssignHomeNode {
+    pub node_id: Uuid,
+}
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(list_pending))
+        .routes(routes!(get_user))
+        .routes(routes!(assign_home_node))
+}
+
+/// The user's home node, authorizing the caller against it. A user with no home node
+/// (pending) can only be administered by a root admin. An unknown user is only
+/// revealed (404) to a root admin; everyone else gets 403.
+async fn load_user(s: &AppState, caller: &Caller, id: &str) -> Result<User, ApiError> {
+    match s.writer.get_user(id).await {
+        Ok(u) => Ok(u),
+        Err(resources::error::Error::NotFound) => {
+            s.authorize(caller, None).await?;
+            Err(ApiError::NotFound)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// List users waiting to be placed in the tree. Root admins only.
+#[utoipa::path(
+    get, path = "/v1/users/pending", tag = "users", security(("bearer" = [])),
+    responses(
+        (status = 200, body = Vec<UserDto>),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    )
+)]
+async fn list_pending(
+    State(s): State<AppState>,
+    caller: Caller,
+) -> Result<Json<Vec<UserDto>>, ApiError> {
+    s.authorize(&caller, None).await?;
+    let users = s.writer.list_pending_users().await?;
+    Ok(Json(users.into_iter().map(Into::into).collect()))
+}
+
+/// Get a user. Requires admin on the user's home node or an ancestor (root admin
+/// if the user has no home node yet).
+#[utoipa::path(
+    get, path = "/v1/users/{id}", tag = "users", security(("bearer" = [])),
+    params(("id" = String, Path)),
+    responses(
+        (status = 200, body = UserDto),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    )
+)]
+async fn get_user(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<UserDto>, ApiError> {
+    let user = load_user(&s, &caller, &id).await?;
+    s.authorize(&caller, user.home_node_id.as_ref()).await?;
+    Ok(Json(user.into()))
+}
+
+/// Place a user under a node (a pending user becomes active). Requires admin on the
+/// target node and, if the user is already placed, on their current home node too.
+#[utoipa::path(
+    put, path = "/v1/users/{id}/home-node", tag = "users", security(("bearer" = [])),
+    params(("id" = String, Path)), request_body = AssignHomeNode,
+    responses(
+        (status = 200, body = UserDto),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody), (status = 409, body = ErrorBody),
+    )
+)]
+async fn assign_home_node(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Json(b): Json<AssignHomeNode>,
+) -> Result<Json<UserDto>, ApiError> {
+    let user = load_user(&s, &caller, &id).await?;
+    if let Some(current) = user.home_node_id.as_ref() {
+        s.authorize(&caller, Some(current)).await?;
+    }
+    let ctx = s.authorize(&caller, Some(&b.node_id)).await?;
+    let user = s.writer.assign_home_node(&ctx, &id, &b.node_id).await?;
+    Ok(Json(user.into()))
+}
