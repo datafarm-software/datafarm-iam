@@ -1,5 +1,6 @@
 pub mod keycloak_events;
 pub mod devices;
+pub mod grants;
 pub mod nodes;
 
 use utoipa_axum::router::OpenApiRouter;
@@ -11,5 +12,6 @@ pub fn admin_router(state: AppState) -> OpenApiRouter {
     OpenApiRouter::new()
         .merge(nodes::router())
         .merge(devices::router())
+        .merge(grants::router())
         .with_state(state)
 }
