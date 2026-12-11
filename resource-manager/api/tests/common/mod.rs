@@ -106,3 +106,18 @@ impl TestApp {
         (status, json)
     }
 }
+
+#[macro_export]
+macro_rules! api_test {
+    ($name:ident, $body:expr) => {
+        #[sqlx::test(
+            migrations = "../resources/migrations",
+            fixtures(path = "../../resources/tests/fixtures", scripts("nodes", "users", "grants", "devices"))
+        )]
+        async fn $name(pool: sqlx::PgPool) {
+            let app = $crate::common::app(&pool).await;
+            #[allow(clippy::redundant_closure_call)]
+            ($body)(app, pool).await
+        }
+    };
+}
