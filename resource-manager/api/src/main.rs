@@ -42,8 +42,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", openapi));
     let worker = writer_arc.process_user_events(rx);
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
-    println!("listening on http://0.0.0.0:3001");
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
+    println!("listening on http://0.0.0.0:8080");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
