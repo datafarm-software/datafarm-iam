@@ -1,10 +1,12 @@
 use axum::Router;
 use resources::writer::IamWriter;
-use resources_api::routes::keycloak_events::kc_router;
+use resources_api::auth::{AppState, TokenVerifier};
+use resources_api::routes::{admin_router, keycloak_events::kc_router};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
+use utoipa_swagger_ui::SwaggerUi;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -13,7 +15,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let kc_events_secret =
         std::env::var("KEYCLOAK_WEBHOOK_SECRET").expect("KEYCLOAK_WEBHOOK_SECRET must be set");
     let kc_events = kc_router(kc_events_secret, tx);
-    let app = Router::new().merge(kc_events);
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let pool: PgPool = PgPoolOptions::new()
         .max_connections(5)
@@ -21,6 +22,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     let writer = IamWriter::new(pool).await?;
     let writer_arc = Arc::new(writer);
+
+    let issuer = std::env::var("KEYCLOAK_ISSUER").expect("KEYCLOAK_ISSUER must be set");
+    let allowed_azp: Vec<String> = std::env::var("ADMIN_ALLOWED_AZP")
+        .expect("ADMIN_ALLOWED_AZP must be set (comma-separated first-party client ids)")
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    assert!(!allowed_azp.is_empty(), "ADMIN_ALLOWED_AZP must not be empty");
+    let state = AppState {
+        writer: writer_arc.clone(),
+        verifier: Arc::new(TokenVerifier::remote(issuer, allowed_azp)),
+    };
+    let (admin, openapi) = admin_router(state).split_for_parts();
+    let app = Router::new()
+        .merge(kc_events)
+        .merge(admin)
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", openapi));
     let worker = writer_arc.process_user_events(rx);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
