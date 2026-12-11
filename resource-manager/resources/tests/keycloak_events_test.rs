@@ -5,7 +5,7 @@ use resources::db::audit::AuditContext;
 use resources::db::users::UserStatus;
 use resources::error::Error;
 use resources::writer::IamWriter;
-use resources_api::routes::keycloak_events::{UserEvent, UserEventKind, UserSnapshot};
+use resources::keycloak_event_processor::{UserEvent, UserEventKind, UserSnapshot};
 use sqlx::PgPool;
 use std::{collections::HashMap, sync::Arc};
 use tokio::sync::mpsc;
@@ -264,8 +264,6 @@ async fn worker_survives_failing_events(pool: PgPool) -> Result<(), Box<dyn std:
 
     tx.send(created(first, Some("first@example.com"))).await?;
     // each of these fails (NotFound / Conflict): logged and skipped, worker keeps going
-    tx.send(updated(unknown, Some("x@example.com"), true))
-        .await?;
     tx.send(deleted(unknown)).await?;
     tx.send(created(first, Some("dup@example.com"))).await?;
     // a later event still gets processed
@@ -431,7 +429,7 @@ async fn updated_event_with_enabled_false_disables_pending_user_without_node(
 }
 
 #[sqlx::test(migrations = "./migrations", fixtures("nodes", "users"))]
-async fn updated_event_with_enabled_true_does_not_reactivate(
+async fn updated_event_with_enabled_true_restores_disabled_user_with_home_node(
     pool: PgPool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let writer = writer(&pool).await;
@@ -451,30 +449,51 @@ async fn updated_event_with_enabled_true_does_not_reactivate(
         .keycloak_event_respond(updated(kc_id, Some("b@example.com"), true))
         .await?;
 
-    // profile data syncs, status does not change
     let user = writer.get_user(&id).await?;
     assert_eq!(user.email, "b@example.com");
-    assert_eq!(user.status, UserStatus::Disabled);
+    assert_eq!(user.status, UserStatus::Active);
     assert_eq!(user.home_node_id, Some(fixtures::node::CLIENT_A));
     Ok(())
 }
 
 #[sqlx::test(migrations = "./migrations", fixtures("nodes", "users"))]
-async fn updated_event_for_unknown_user_is_not_found_and_creates_nothing(
+async fn updated_event_with_enabled_true_restores_unplaced_disabled_user_to_pending(
+    pool: PgPool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let writer = writer(&pool).await;
+    let kc_id = "new_user";
+
+    writer
+        .keycloak_event_respond(created(kc_id, Some("a@example.com")))
+        .await?;
+    writer.keycloak_event_respond(deleted(kc_id)).await?;
+    writer
+        .keycloak_event_respond(updated(kc_id, Some("a@example.com"), true))
+        .await?;
+
+    let user = writer.get_user(kc_id).await?;
+    assert_eq!(user.status, UserStatus::Pending);
+    assert_eq!(user.home_node_id, None);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "./migrations", fixtures("nodes", "users"))]
+async fn updated_event_for_unknown_user_creates_pending_user(
     pool: PgPool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let writer = writer(&pool).await;
     let kc_id = "new_user";
     let baseline = writer.list_pending_users().await?.len();
 
-    let err = writer
+    writer
         .keycloak_event_respond(updated(kc_id, Some("ghost@example.com"), true))
-        .await
-        .expect_err("update for unknown user should fail");
-    assert!(matches!(err, Error::NotFound), "got: {err:?}");
+        .await?;
 
-    assert!(matches!(writer.get_user(kc_id).await, Err(Error::NotFound)));
-    assert_eq!(writer.list_pending_users().await?.len(), baseline);
+    let user = writer.get_user(kc_id).await?;
+    assert_eq!(user.status, UserStatus::Pending);
+    assert_eq!(user.email, "ghost@example.com");
+    assert_eq!(user.home_node_id, None);
+    assert_eq!(writer.list_pending_users().await?.len(), baseline + 1);
     Ok(())
 }
 

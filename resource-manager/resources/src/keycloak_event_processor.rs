@@ -247,9 +247,9 @@ impl IamWriter {
     /// Applies a single Keycloak user event to the IAM database.
     ///
     /// * `Created`  inserts a pending user (placement happens later via `assign_home_node`).
-    /// * `Updated`  syncs the email; a snapshot with `enabled == false` also disables the
-    ///   user. `enabled == true` never reactivates: activation is only done by assigning
-    ///   a home node.
+    /// * `Updated`  syncs the email, creating a pending user if the sub is unknown.
+    ///   `enabled == false` disables the user; `enabled == true` restores a disabled user
+    ///   to `active` (if it has a home node) or `pending`.
     /// * `Deleted`  soft-deletes by disabling the user (the table has no DELETE grant and
     ///   grants reference it); the home node is kept.
     ///
@@ -268,15 +268,33 @@ impl IamWriter {
                 .await?;
             }
             Updated(u) => {
-                self.update_user(
-                    &ctx,
-                    &UpdateUser {
-                        id: u.user_id.clone(),
-                        email: u.email,
-                    },
-                )
-                .await?;
-                if !u.enabled {
+                let res = self
+                    .update_user(
+                        &ctx,
+                        &UpdateUser {
+                            id: u.user_id.clone(),
+                            email: u.email.clone(),
+                        },
+                    )
+                    .await;
+                match res {
+                    Ok(_) => {}
+                    // Unknown sub (e.g. created before the webhook existed): adopt it as pending.
+                    Err(Error::NotFound) => {
+                        self.insert_user(
+                            &ctx,
+                            &NewUser {
+                                id: u.user_id.clone(),
+                                email: u.email.unwrap_or_default(),
+                            },
+                        )
+                        .await?;
+                    }
+                    Err(e) => return Err(e),
+                }
+                if u.enabled {
+                    self.restore_user(&ctx, &u.user_id).await?;
+                } else {
                     self.deactivate_user(&ctx, &u.user_id).await?;
                 }
             }
