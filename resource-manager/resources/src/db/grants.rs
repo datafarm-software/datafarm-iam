@@ -104,6 +104,44 @@ impl IamWriter {
         }
     }
 
+    /// The authority check behind the admin API: returns the id of an active `admin`
+    /// grant that lets `user_id` administer `node_id`, i.e. one held on the node itself
+    /// or on an ancestor. When several qualify, the one highest in the tree wins.
+    ///
+    /// `node_id = None` asks for admin on a root node, which is what actions that belong
+    /// to no node (such as listing pending users) require.
+    ///
+    /// Only active users count: a pending or disabled user has no authority, whatever
+    /// grants remain on file. Revoked and expired grants never count.
+    pub async fn find_admin_grant(
+        &self,
+        user_id: &str,
+        node_id: Option<&Uuid>,
+    ) -> Result<Option<Uuid>, Error> {
+        let id = sqlx::query_scalar::<_, Uuid>(
+            "SELECT g.id
+               FROM iam.grants g
+               JOIN iam.users u ON u.id = g.user_id AND u.status = 'active'
+               JOIN iam.nodes gn ON gn.id = g.node_id
+              WHERE g.user_id = $1
+                AND g.role = 'admin'
+                AND g.revoked_at IS NULL
+                AND (g.expires_at IS NULL OR g.expires_at > now())
+                AND CASE WHEN $2::uuid IS NULL
+                         THEN gn.parent_id IS NULL
+                         ELSE EXISTS (SELECT 1 FROM iam.nodes t
+                                       WHERE t.id = $2 AND t.path <@ gn.path)
+                    END
+              ORDER BY nlevel(gn.path), g.id
+              LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(node_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
     pub async fn get_user_grants(
         &self,
         user_id: &str,
