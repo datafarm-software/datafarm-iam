@@ -80,9 +80,41 @@ CREATE TABLE iam.grants (
   expires_at timestamptz,
   revoked_at timestamptz                             -- soft revoke
 );
--- one ACTIVE grant per (user, node, role); also serves lookups by user_id
+-- Grants: one active grant per (user, node); the node must be at/below the home node
+-- ---------------------------------------------------------------------
 CREATE UNIQUE INDEX grants_active_uq
-  ON iam.grants (user_id, node_id, role) WHERE revoked_at IS NULL;
+  ON iam.grants (user_id, node_id) WHERE revoked_at IS NULL;
+
+CREATE FUNCTION iam.grants_check_below_home() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = iam, public, pg_temp AS $$
+DECLARE
+  home_path ltree;
+  node_path ltree;
+BEGIN
+  -- Unknown user or node: let the foreign keys report it (maps to NotFound).
+  IF NOT EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id)
+     OR NOT EXISTS (SELECT 1 FROM nodes WHERE id = NEW.node_id) THEN
+    RETURN NEW;
+  END IF;
+  SELECT hn.path INTO home_path
+    FROM users u JOIN nodes hn ON hn.id = u.home_node_id
+   WHERE u.id = NEW.user_id;
+  IF home_path IS NULL THEN
+    RAISE EXCEPTION 'user % has no home node; cannot hold grants', NEW.user_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  SELECT path INTO node_path FROM nodes WHERE id = NEW.node_id;
+  IF NOT (node_path <@ home_path) THEN
+    RAISE EXCEPTION 'grant node must be at or below the user''s home node (access flows only downward)'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER grants_below_home
+  BEFORE INSERT OR UPDATE OF user_id, node_id ON iam.grants
+  FOR EACH ROW EXECUTE FUNCTION iam.grants_check_below_home();
 
 -- ---------------------------------------------------------------------
 -- Tree maintenance
