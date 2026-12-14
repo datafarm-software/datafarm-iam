@@ -12,7 +12,7 @@
 --   op, target_type, target_id, changes, txid, db_role, subject_user_id, scope
 --
 -- Supplied by the application per transaction, via iam.audit_set_context()
---   actor, on_behalf_of, authorized_via, action (optional override), reason,
+--   actor, azp, authorized_via, action (optional override), reason,
 --   trace_id, request_id, session_id, source_ip, user_agent, channel
 --
 -- Rules
@@ -43,7 +43,7 @@ CREATE TABLE iam.audit_log (
 
   -- who
   actor_id        text REFERENCES iam.users(id),                -- NULL = system
-  azp             text REFERENCES iam.users(id),                -- OAuth client the request came through
+  azp             text,                                         -- OAuth client the request came through
   authorized_via  uuid,                                         -- grant id that permitted the action
 
   -- what

@@ -31,14 +31,27 @@ async fn grant_above_home_is_rejected(pool: PgPool) -> Result<(), Box<dyn std::e
     let ctx = AuditContext::system();
     // Tom is homed at ClientA; CompanyA is its parent.
     let err = w
-        .grant_user_access(&ctx, &grant(fixtures::user::TOM, &fixtures::node::COMPANY_A, Role::Member))
+        .grant_user_access(
+            &ctx,
+            &grant(
+                fixtures::user::TOM,
+                &fixtures::node::COMPANY_A,
+                Role::Member,
+            ),
+        )
         .await
         .expect_err("grant above home must fail");
-    assert!(matches!(err, resources::error::Error::Conflict(_)), "{err:?}");
+    assert!(
+        matches!(err, resources::error::Error::Conflict(_)),
+        "{err:?}"
+    );
     // A sibling is also outside the home subtree.
-    w.grant_user_access(&ctx, &grant(fixtures::user::TOM, &fixtures::node::CLIENT_B, Role::Member))
-        .await
-        .expect_err("grant on sibling must fail");
+    w.grant_user_access(
+        &ctx,
+        &grant(fixtures::user::TOM, &fixtures::node::CLIENT_B, Role::Member),
+    )
+    .await
+    .expect_err("grant on sibling must fail");
     Ok(())
 }
 
@@ -53,11 +66,18 @@ async fn grant_for_user_without_home_is_rejected(
     let err = w
         .grant_user_access(
             &AuditContext::system(),
-            &grant(fixtures::user::PENDING_USER, &fixtures::node::CLIENT_A, Role::Member),
+            &grant(
+                fixtures::user::PENDING_USER,
+                &fixtures::node::CLIENT_A,
+                Role::Member,
+            ),
         )
         .await
         .expect_err("pending user has no home");
-    assert!(matches!(err, resources::error::Error::Conflict(_)), "{err:?}");
+    assert!(
+        matches!(err, resources::error::Error::Conflict(_)),
+        "{err:?}"
+    );
     Ok(())
 }
 
@@ -72,7 +92,10 @@ async fn one_active_grant_per_user_and_node(
     let ctx = AuditContext::system();
     // Tom already holds manager on ClientA; a different role still conflicts.
     let err = w
-        .grant_user_access(&ctx, &grant(fixtures::user::TOM, &fixtures::node::CLIENT_A, Role::Admin))
+        .grant_user_access(
+            &ctx,
+            &grant(fixtures::user::TOM, &fixtures::node::CLIENT_A, Role::Admin),
+        )
         .await
         .expect_err("second active grant must conflict");
     assert!(matches!(err, Error::Conflict(_)), "{err:?}");
@@ -83,7 +106,7 @@ async fn one_active_grant_per_user_and_node(
     migrations = "./migrations",
     fixtures("nodes", "users", "grants", "devices")
 )]
-async fn contract_is_v1_1_with_single_highest_role(
+async fn contract_is_v1_0_with_single_highest_role(
     pool: PgPool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let w = writer(&pool).await;
@@ -98,14 +121,13 @@ async fn contract_is_v1_1_with_single_highest_role(
     let (major, minor): (i32, i32) = sqlx::query_as("SELECT major, minor FROM iam_api_v1.meta")
         .fetch_one(&r)
         .await?;
-    assert_eq!((major, minor), (1, 1));
+    assert_eq!((major, minor), (1, 0));
 
-    let roles: Vec<String> =
-        sqlx::query_scalar("SELECT * FROM iam_api_v1.roles_on_device($1, $2)")
-            .bind(fixtures::user::BOB)
-            .bind(fixtures::device::DEV_1001)
-            .fetch_all(&r)
-            .await?;
+    let roles: Vec<String> = sqlx::query_scalar("SELECT * FROM iam_api_v1.roles_on_device($1, $2)")
+        .bind(fixtures::user::BOB)
+        .bind(fixtures::device::DEV_1001)
+        .fetch_all(&r)
+        .await?;
     assert_eq!(roles, vec!["admin".to_string()]);
 
     let devices: Vec<(String, String)> =
@@ -136,12 +158,19 @@ async fn user_context_reports_state(pool: PgPool) -> Result<(), Box<dyn std::err
         }
     };
     assert_eq!(state(fixtures::user::TOM).await.as_deref(), Some("active"));
-    assert_eq!(state(fixtures::user::PENDING_USER).await.as_deref(), Some("pending"));
+    assert_eq!(
+        state(fixtures::user::PENDING_USER).await.as_deref(),
+        Some("pending")
+    );
     assert_eq!(state("no-such-sub").await, None);
 
     let w = writer(&pool).await;
-    w.deactivate_user(&AuditContext::system(), fixtures::user::TOM).await?;
-    assert_eq!(state(fixtures::user::TOM).await.as_deref(), Some("disabled"));
+    w.deactivate_user(&AuditContext::system(), fixtures::user::TOM)
+        .await?;
+    assert_eq!(
+        state(fixtures::user::TOM).await.as_deref(),
+        Some("disabled")
+    );
     Ok(())
 }
 
@@ -152,11 +181,15 @@ async fn user_context_reports_state(pool: PgPool) -> Result<(), Box<dyn std::err
 async fn audit_records_azp(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let w = writer(&pool).await;
     let ctx = AuditContext::system().azp("datafarm-admin-ui");
-    w.grant_user_access(&ctx, &grant(fixtures::user::BOB, &fixtures::node::CLIENT_B, Role::Member))
-        .await?;
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM iam.audit_log WHERE azp = 'datafarm-admin-ui'")
-        .fetch_one(&pool)
-        .await?;
+    w.grant_user_access(
+        &ctx,
+        &grant(fixtures::user::BOB, &fixtures::node::CLIENT_B, Role::Member),
+    )
+    .await?;
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM iam.audit_log WHERE azp = 'datafarm-admin-ui'")
+            .fetch_one(&pool)
+            .await?;
     assert!(n >= 1);
     Ok(())
 }
