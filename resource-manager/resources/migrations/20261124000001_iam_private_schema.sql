@@ -41,10 +41,9 @@ CREATE TABLE iam.nodes (
   parent_id       uuid REFERENCES iam.nodes(id),     -- NULL = a root
   path            ltree NOT NULL UNIQUE,             -- built from ids, never names
   name            text NOT NULL,
-  tags            text[] NOT NULL DEFAULT '{}',
   keycloak_org_id text UNIQUE,                       -- non-null = tenant (org) boundary
   created_at      timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT nodes_max_depth CHECK (nlevel(path) <= 8)
+  CONSTRAINT nodes_max_depth CHECK (nlevel(path) <= 12)
 );
 CREATE INDEX nodes_path_gist  ON iam.nodes USING gist (path);
 CREATE INDEX nodes_parent_idx ON iam.nodes (parent_id);
@@ -133,6 +132,8 @@ BEGIN
      SET path = new_parent_path || subpath(path, nlevel(old_path) - 1)
    WHERE path <@ old_path;
 END $$;
+COMMENT ON FUNCTION iam.move_node(uuid, uuid) IS
+  'Not exposed by any API. No downward-only guard: hierarchies only grow downward; mergers and mid-hierarchy inserts are out of scope.';
 
 -- ---------------------------------------------------------------------
 -- Privileges: the writer gets the private tables only.

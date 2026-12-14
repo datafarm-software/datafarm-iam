@@ -43,7 +43,7 @@ CREATE TABLE iam.audit_log (
 
   -- who
   actor_id        text REFERENCES iam.users(id),                -- NULL = system
-  on_behalf_of    text REFERENCES iam.users(id),                -- support staff acting inside a tenant
+  azp             text REFERENCES iam.users(id),                -- OAuth client the request came through
   authorized_via  uuid,                                         -- grant id that permitted the action
 
   -- what
@@ -112,7 +112,7 @@ $$;
 -- between requests on a pooled connection. One static statement, so it stays prepared.
 CREATE FUNCTION iam.audit_set_context(
   p_actor          text,
-  p_on_behalf_of   text DEFAULT NULL,
+  p_azp            text DEFAULT NULL,
   p_authorized_via text DEFAULT NULL,
   p_action         text DEFAULT NULL,
   p_reason         text DEFAULT NULL,
@@ -128,13 +128,11 @@ BEGIN
   IF p_actor IS NULL OR p_actor = '' THEN
     RAISE EXCEPTION 'audit actor is required (a user uuid, or ''system'')';
   END IF;
-  -- Fail here, at the start of the transaction, rather than at the first write.
   IF p_actor <> 'system' THEN PERFORM p_actor; END IF;
-  IF p_on_behalf_of   IS NOT NULL AND p_on_behalf_of   <> '' THEN PERFORM p_on_behalf_of;   END IF;
-  IF p_authorized_via IS NOT NULL AND p_authorized_via <> '' THEN PERFORM p_authorized_via; END IF;
+  IF p_authorized_via IS NOT NULL AND p_authorized_via <> '' THEN PERFORM p_authorized_via::uuid; END IF;
 
   PERFORM set_config('app.actor_id',       p_actor,                         true),
-          set_config('app.on_behalf_of',   COALESCE(p_on_behalf_of,   ''),  true),
+          set_config('app.azp',            COALESCE(p_azp,            ''),  true),
           set_config('app.authorized_via', COALESCE(p_authorized_via, ''),  true),
           set_config('app.action',         COALESCE(p_action,         ''),  true),
           set_config('app.reason',         COALESCE(p_reason,         ''),  true),
@@ -246,7 +244,7 @@ BEGIN
   INSERT INTO iam.audit_log (
     actor_id, action, op, target_type, target_id, changes,
     subject_user_id, scope_node_id, scope_paths,
-    on_behalf_of, authorized_via, reason,
+    azp, authorized_via, reason,
     trace_id, request_id, session_id, source_ip, user_agent, channel)
   VALUES (
     CASE WHEN actor = 'system' THEN NULL ELSE actor END,
@@ -258,7 +256,7 @@ BEGIN
     subject,
     COALESCE(new_scope, old_scope),
     paths,
-    iam.audit_ctx('on_behalf_of'),
+    iam.audit_ctx('azp'),
     iam.audit_ctx('authorized_via')::uuid,
     iam.audit_ctx('reason'),
     iam.audit_ctx('trace_id'),
@@ -278,7 +276,7 @@ END $$;
 -- Nodes: create, delete, and edits to the columns that matter. The path rewrite of
 -- descendants touches only `path`, so a subtree move yields one row for the moved root.
 CREATE TRIGGER nodes_audit
-  AFTER INSERT OR DELETE OR UPDATE OF parent_id, name, tags, keycloak_org_id ON iam.nodes
+  AFTER INSERT OR DELETE OR UPDATE OF parent_id, name, keycloak_org_id ON iam.nodes
   FOR EACH ROW EXECUTE FUNCTION iam.audit_change('node');
 CREATE TRIGGER users_audit
   AFTER INSERT OR UPDATE OR DELETE ON iam.users
