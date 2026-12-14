@@ -24,9 +24,4 @@ IAM decides which users reach which devices, at what role. Keycloak owns identit
 - Device creation: `POST /v1/devices` (device id + node id). Move: `PUT /v1/devices/{id}/node` (needs admin over both nodes).
 
 ## Reader gaps for a provisioner (open)
-`iam-reader` is built for user->device access checks. It exposes `user_context`, `scope`, `roles_on_device`, `accessible_devices(_with_roles)`, `device_placement`, and `changes`. It does **not** expose:
-- Node lookup: no way to list nodes, find a node by name/path, or walk children. There is no `GET /v1/nodes` either, so a provisioner can only learn node ids from its own account's `scope` (the nodes it holds grants on) or out of band.
-- Devices by node (only per-user or per-device).
-- The `iam_api_v1.meta` version/minor view.
-
-Decide whether to add a node/device listing to the `iam_api_v1` contract (additive, bumps `meta.minor`) or a `GET /v1/nodes` to the admin API.
+`iam-reader` is built for user->device access checks. It exposes `nodes`, `user_context`, `scope`, `roles_on_device`, `accessible_devices(_with_roles)`, `device_placement`, and `changes`.
