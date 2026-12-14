@@ -36,12 +36,21 @@ impl Modify for BearerAuth {
 )]
 struct ApiDoc;
 
-/// The authenticated admin API (everything under `/v1`).
-pub fn admin_router(state: AppState) -> OpenApiRouter {
+/// The admin API's routes and OpenAPI document, not yet bound to any state.
+fn api_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(nodes::router())
         .merge(devices::router())
         .merge(grants::router())
         .merge(users::router())
-        .with_state(state)
+}
+
+/// The authenticated admin API (everything under `/v1`).
+pub fn admin_router(state: AppState) -> OpenApiRouter {
+    api_router().with_state(state)
+}
+
+/// The admin API's OpenAPI document. Needs no database, config or running server.
+pub fn openapi() -> utoipa::openapi::OpenApi {
+    api_router().split_for_parts().1
 }

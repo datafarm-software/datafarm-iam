@@ -10,6 +10,19 @@ use utoipa_swagger_ui::SwaggerUi;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        None | Some("serve") => {}
+        Some("openapi") => return write_openapi(args),
+        Some("-h" | "--help" | "help") => {
+            print!("{USAGE}");
+            return Ok(());
+        }
+        Some(other) => {
+            eprintln!("unknown command `{other}`\n\n{USAGE}");
+            std::process::exit(2);
+        }
+    }
     dotenvy::dotenv().ok();
     let (tx, rx) = mpsc::channel(1024);
     let kc_events_secret =
@@ -50,6 +63,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // serve() has returned: the router (and its tx clones) are dropped,
     // so the channel is closed and the worker drains what's queued.
     let _ = tokio::time::timeout(Duration::from_secs(5), worker).await;
+    Ok(())
+}
+
+const USAGE: &str = "\
+Usage: resources-api [COMMAND]
+
+Commands:
+  serve                 Run the API server (default)
+  openapi [PATH]        Write the OpenAPI spec as JSON to PATH
+                        (default: openapi.v1.json; `-` writes to stdout).
+                        Needs no database or environment variables.
+";
+
+fn write_openapi(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
+    let path = args.next().unwrap_or_else(|| "openapi.v1.json".into());
+    if args.next().is_some() {
+        eprintln!("openapi takes at most one PATH\n\n{USAGE}");
+        std::process::exit(2);
+    }
+    // 4-space indent, matching the committed openapi.v1.json.
+    let mut buf = Vec::new();
+    let fmt = serde_json::ser::PrettyFormatter::with_indent(b"    ");
+    let mut ser = serde_json::Serializer::with_formatter(&mut buf, fmt);
+    serde::Serialize::serialize(&resources_api::routes::openapi(), &mut ser)?;
+    let json = String::from_utf8(buf)?;
+    if path == "-" {
+        println!("{json}");
+    } else {
+        std::fs::write(&path, format!("{json}\n"))?;
+        eprintln!("wrote {path}");
+    }
     Ok(())
 }
 
