@@ -69,8 +69,7 @@ SET search_path = iam, public, pg_temp AS $$
    ORDER BY n.path
 $$;
 
--- Roles the user holds on one device (grants on the device's node or any ancestor).
--- Zero rows = no access.
+-- Highest role the user holds on one device. Zero rows = no access.
 CREATE FUNCTION iam_api_v1.roles_on_device(p_user text, p_device text)
 RETURNS SETOF text
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -84,11 +83,11 @@ SET search_path = iam, public, pg_temp AS $$
     JOIN nodes gn ON gn.id = g.node_id AND gn.path @> dn.path
     JOIN users u  ON u.id = g.user_id AND u.status = 'active'
    WHERE d.device_id = p_device
+   ORDER BY CASE g.role WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END
+   LIMIT 1
 $$;
 
--- Every device the user can reach, one row per (device, role). Join your own tables
--- against this, or page with:
---   SELECT * FROM iam_api_v1.accessible_devices($1) WHERE device_id > $2 ORDER BY device_id LIMIT $3
+-- Every reachable device with the single highest role.
 CREATE FUNCTION iam_api_v1.accessible_devices(p_user text)
 RETURNS TABLE (device_id text, role text)
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -102,6 +101,8 @@ SET search_path = iam, public, pg_temp AS $$
    WHERE g.user_id = p_user
      AND g.revoked_at IS NULL
      AND (g.expires_at IS NULL OR g.expires_at > now())
+   ORDER BY d.device_id,
+            CASE g.role WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END
 $$;
 
 -- ---------------------------------------------------------------------
