@@ -1,12 +1,12 @@
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use chrono::{DateTime, Utc};
 use resources::db::nodes::{NewNode, Node, UpdateNode};
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
@@ -53,10 +53,64 @@ pub struct RenameNode {
     pub name: String,
 }
 
+#[derive(Deserialize, IntoParams)]
+pub struct FindNodeQuery {
+    /// The Keycloak organization id the node is the tenant boundary for.
+    pub keycloak_org_id: String,
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(create_node))
-        .routes(routes!(rename_node, delete_node))
+        .routes(routes!(create_node, find_node_by_org))
+        .routes(routes!(get_node, rename_node, delete_node))
+}
+
+/// Get a node by id. Requires admin on the node or an ancestor.
+#[utoipa::path(
+    get, path = "/v1/nodes/{id}", tag = "nodes", security(("bearer" = [])),
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = NodeDto),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    )
+)]
+async fn get_node(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<NodeDto>, ApiError> {
+    s.authorize(&caller, Some(&id)).await?;
+    Ok(Json(s.writer.get_node(&id).await?.into()))
+}
+
+/// Find the node for a Keycloak organization, i.e. the organization's root node.
+/// Requires admin on that node or an ancestor. An unknown organization is only
+/// revealed (404) to a root admin; everyone else gets 403.
+#[utoipa::path(
+    get, path = "/v1/nodes", tag = "nodes", security(("bearer" = [])),
+    params(FindNodeQuery),
+    responses(
+        (status = 200, body = NodeDto),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    )
+)]
+async fn find_node_by_org(
+    State(s): State<AppState>,
+    caller: Caller,
+    Query(q): Query<FindNodeQuery>,
+) -> Result<Json<NodeDto>, ApiError> {
+    match s.writer.get_node_by_org_id(&q.keycloak_org_id).await {
+        Ok(node) => {
+            s.authorize(&caller, Some(&node.id)).await?;
+            Ok(Json(node.into()))
+        }
+        Err(resources::error::Error::NotFound) => {
+            s.authorize(&caller, None).await?;
+            Err(ApiError::NotFound)
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Create a node under `parent_id`. Requires admin on the parent or an ancestor.

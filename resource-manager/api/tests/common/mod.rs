@@ -8,11 +8,18 @@ pub mod fixtures;
 
 use std::sync::Arc;
 
-use axum::{Router, body::Body, http::{Request, Response, StatusCode}};
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, Response, StatusCode},
+};
 use http_body_util::BodyExt;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, jwk::JwkSet};
 use resources::writer::IamWriter;
-use resources_api::{auth::{AppState, TokenVerifier}, routes::admin_router};
+use resources_api::{
+    auth::{AppState, TokenVerifier},
+    routes::admin_router,
+};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
@@ -44,7 +51,12 @@ pub fn mint(sub: &str, azp: Option<&str>, iss: &str, exp: i64) -> String {
     }
     let mut h = Header::new(Algorithm::ES256);
     h.kid = Some(KID.into());
-    encode(&h, &claims, &EncodingKey::from_ec_pem(PEM.as_bytes()).unwrap()).unwrap()
+    encode(
+        &h,
+        &claims,
+        &EncodingKey::from_ec_pem(PEM.as_bytes()).unwrap(),
+    )
+    .unwrap()
 }
 
 /// A valid token from the first-party client.
@@ -59,7 +71,10 @@ pub async fn login_to_pool(owner_pool: &PgPool, role: &str) -> PgPool {
         .after_connect(move |conn, _| {
             let role = role.clone();
             Box::pin(async move {
-                sqlx::query("SELECT set_config('role', $1, false)").bind(role).execute(conn).await?;
+                sqlx::query("SELECT set_config('role', $1, false)")
+                    .bind(role)
+                    .execute(conn)
+                    .await?;
                 Ok(())
             })
         })
@@ -81,13 +96,22 @@ pub async fn app(owner_pool: &PgPool) -> TestApp {
         vec![FIRST_PARTY.into()],
         jwks(),
     ));
-    let state = AppState { writer: writer.clone(), verifier };
+    let state = AppState {
+        writer: writer.clone(),
+        verifier,
+    };
     let (router, _) = admin_router(state).split_for_parts();
     TestApp { router, writer }
 }
 
 impl TestApp {
-    pub async fn call(&self, method: &str, uri: &str, token: Option<&str>, body: Option<Value>) -> (StatusCode, Value) {
+    pub async fn call(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
         let mut req = Request::builder().method(method).uri(uri);
         if let Some(t) = token {
             req = req.header("authorization", format!("Bearer {t}"));
@@ -99,7 +123,12 @@ impl TestApp {
             }
             None => Body::empty(),
         };
-        let res: Response<Body> = self.router.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+        let res: Response<Body> = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
         let status = res.status();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
@@ -112,7 +141,10 @@ macro_rules! api_test {
     ($name:ident, $body:expr) => {
         #[sqlx::test(
             migrations = "../resources/migrations",
-            fixtures(path = "../../resources/tests/fixtures", scripts("nodes", "users", "grants", "devices"))
+            fixtures(
+                path = "../../resources/tests/fixtures",
+                scripts("nodes", "users", "grants", "devices")
+            )
         )]
         async fn $name(pool: sqlx::PgPool) {
             let app = $crate::common::app(&pool).await;

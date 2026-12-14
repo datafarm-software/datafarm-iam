@@ -140,6 +140,22 @@ impl IamWriter {
         Ok(node)
     }
 
+    /// The node that is the tenant boundary for a Keycloak organization.
+    /// `keycloak_org_id` is unique, so there is at most one.
+    pub async fn get_node_by_org_id(&self, keycloak_org_id: &str) -> Result<Node, Error> {
+        sqlx::query_as::<_, Node>(
+            "SELECT id, parent_id, path::text as path, name, keycloak_org_id, created_at
+            FROM iam.nodes WHERE keycloak_org_id = $1",
+        )
+        .bind(keycloak_org_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })
+    }
+
     pub async fn delete_node(&self, ctx: &AuditContext, node_id: &Uuid) -> Result<Node, Error> {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let node = sqlx::query_as::<_, Node>(
