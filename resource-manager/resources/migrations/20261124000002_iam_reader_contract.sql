@@ -75,7 +75,7 @@ CREATE FUNCTION iam_api_v1.roles_on_device(p_user text, p_device text)
 RETURNS SETOF text
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = iam, public, pg_temp AS $$
-  SELECT DISTINCT g.role
+  SELECT g.role
     FROM devices d
     JOIN nodes dn ON dn.id = d.node_id
     JOIN grants g ON g.user_id = p_user
@@ -93,7 +93,7 @@ CREATE FUNCTION iam_api_v1.accessible_devices(p_user text)
 RETURNS TABLE (device_id text, role text)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = iam, public, pg_temp AS $$
-  SELECT DISTINCT d.device_id, g.role
+  SELECT DISTINCT ON (d.device_id) d.device_id, g.role
     FROM grants g
     JOIN nodes gn  ON gn.id = g.node_id
     JOIN nodes dn  ON dn.path <@ gn.path
