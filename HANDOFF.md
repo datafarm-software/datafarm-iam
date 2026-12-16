@@ -16,11 +16,13 @@ IAM decides which users reach which devices, at what role. Keycloak owns identit
 - Unknown device/grant/user returns 404 only to root admins, otherwise 403.
 
 ## Running state (dev)
-- Keycloak client `datafarm-admin` (public, standard flow + PKCE, direct grants off) and Keycloak user `datafarm-admin@datafarm.invalid` (sub `933bdcd9-611d-47b3-a4b6-dac05c12b680`), bootstrapped as the DataFarm root node's admin (`resources bootstrap`, idempotent). That user must set a password in the Keycloak console.
+- Keycloak client `datafarm-admin` (public, standard flow + PKCE, direct grants off) and Keycloak user `entity@datafarm.co.za`, bootstrapped as the DataFarm root node's admin (`resources bootstrap`, idempotent). That user must set a password in the Keycloak console.
 - Env for the API: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `ADMIN_ALLOWED_AZP`, `KEYCLOAK_WEBHOOK_SECRET`.
+- Bootstrap usage: `cargo run resources bootstrap <root-name> <keycloak-sub> [email]`
 
 ## For the device provisioner
 - Per the glossary, the provisioner acts as the **Organization account** (DataFarm's is `datafarm-admin`). It needs its own OAuth client added to `ADMIN_ALLOWED_AZP`, and that account needs an `admin` grant at or above the nodes it provisions into.
+- **Every new client that uses a Keycloak service account must be bootstrapped first.** Enabling "Service accounts" on a client creates a hidden Keycloak user (`service-account-<clientId>`) with its own `sub`, which is not the `sub` of `datafarm-admin`/`entity@...`. IAM only learns about users via the Keycloak webhook, and that does not reliably deliver service-account users, so the `sub` is unknown to IAM and the API returns 403 "admin grant required" even though the token and `azp` are valid. Steps: (1) add the client id to `ADMIN_ALLOWED_AZP`; (2) read the service account's `sub` from Keycloak (client -> Service account roles -> user, or decode a token); (3) run `cargo run resources bootstrap <root-name> <service-account-sub> <placeholder-email>` (pass an explicit email, the default is `entity@datafarm.co.za`).
 - Device creation: `POST /v1/devices` (device id + node id). Move: `PUT /v1/devices/{id}/node` (needs admin over both nodes).
 
 ## Reader gaps for a provisioner (open)

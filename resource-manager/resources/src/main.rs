@@ -17,10 +17,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 admin_email: args
                     .get(3)
                     .cloned()
-                    .unwrap_or_else(|| "datafarm-admin@datafarm.invalid".to_string()),
+                    .unwrap_or_else(|| "entity@datafarm.co.za".to_string()),
             };
             let url = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL must be set")?;
-            let pool = PgPoolOptions::new().max_connections(2).connect(&url).await?;
+            let pool = PgPoolOptions::new()
+                .max_connections(2)
+                .connect(&url)
+                .await?;
             sqlx::migrate!("./migrations").run(&pool).await?;
             let out = IamWriter::new(pool).await?.bootstrap(&input).await?;
             println!(
