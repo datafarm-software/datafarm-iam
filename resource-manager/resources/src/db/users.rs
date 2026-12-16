@@ -193,3 +193,33 @@ impl IamWriter {
         Ok(user)
     }
 }
+
+impl IamWriter {
+    /// Users whose home node is `node_id`. `Error::NotFound` if the node doesn't exist.
+    pub async fn get_node_users(&self, node_id: &Uuid) -> Result<Vec<User>, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(tx.as_mut())
+            .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM iam.nodes WHERE id = $1)")
+                .bind(node_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+        if !exists {
+            return Err(Error::NotFound);
+        }
+        let users = sqlx::query_as::<_, User>(
+            "SELECT id, email, home_node_id, status, created_at
+               FROM iam.users
+              WHERE home_node_id = $1
+              ORDER BY email, id",
+        )
+        .bind(node_id)
+        .fetch_all(tx.as_mut())
+        .await
+        .map_err(map_user_error)?;
+        tx.commit().await?;
+        Ok(users)
+    }
+}

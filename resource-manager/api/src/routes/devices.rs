@@ -19,12 +19,14 @@ use crate::{
 pub struct DeviceDto {
     pub device_id: String,
     pub node_id: Uuid,
+    /// Optional human-readable label.
+    pub name: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
 impl From<Device> for DeviceDto {
     fn from(d: Device) -> Self {
-        Self { device_id: d.device_id, node_id: d.node_id, created_at: d.created_at }
+        Self { device_id: d.device_id, node_id: d.node_id, name: d.name, created_at: d.created_at }
     }
 }
 
@@ -32,6 +34,14 @@ impl From<Device> for DeviceDto {
 pub struct RegisterDevice {
     pub device_id: String,
     pub node_id: Uuid,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateDevice {
+    /// New name; null clears it.
+    pub name: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -42,7 +52,9 @@ pub struct MoveDeviceBody {
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(register_device))
-        .routes(routes!(move_device, remove_device))
+        .routes(routes!(move_device))
+        .routes(routes!(update_device, remove_device))
+        .routes(routes!(list_node_devices))
 }
 
 /// Current node of a device, authorizing the caller against it. An unknown device
@@ -76,7 +88,7 @@ async fn register_device(
     let ctx = s.authorize(&caller, Some(&b.node_id)).await?;
     let d = s
         .writer
-        .insert_device(&ctx, &DeviceRequest { device_id: b.device_id, node_id: b.node_id })
+        .insert_device(&ctx, &DeviceRequest { device_id: b.device_id, node_id: b.node_id, name: b.name })
         .await?;
     Ok((StatusCode::CREATED, Json(d.into())))
 }
@@ -127,4 +139,45 @@ async fn remove_device(
     let ctx = s.authorize(&caller, Some(&node)).await?;
     s.writer.delete_device(&ctx, &device_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Set, change or clear a device's name. Requires admin on its node or an ancestor.
+#[utoipa::path(
+    patch, path = "/v1/devices/{device_id}", tag = "devices", security(("bearer" = [])),
+    params(("device_id" = String, Path)), request_body = UpdateDevice,
+    responses(
+        (status = 200, body = DeviceDto),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    )
+)]
+async fn update_device(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(device_id): Path<String>,
+    Json(b): Json<UpdateDevice>,
+) -> Result<Json<DeviceDto>, ApiError> {
+    let node = current_node(&s, &caller, &device_id).await?;
+    let ctx = s.authorize(&caller, Some(&node)).await?;
+    let d = s.writer.update_device_name(&ctx, &device_id, b.name.as_deref()).await?;
+    Ok(Json(d.into()))
+}
+
+/// Devices placed directly at a node. Requires admin on the node or an ancestor.
+#[utoipa::path(
+    get, path = "/v1/nodes/{id}/devices", tag = "devices", security(("bearer" = [])),
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = Vec<DeviceDto>),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    )
+)]
+async fn list_node_devices(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<DeviceDto>>, ApiError> {
+    s.authorize(&caller, Some(&id)).await?;
+    let devices = s.writer.get_node_devices(&id).await?;
+    Ok(Json(devices.into_iter().map(Into::into).collect()))
 }

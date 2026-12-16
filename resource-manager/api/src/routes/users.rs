@@ -10,6 +10,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
+    routes::grants::GrantDto,
     auth::{AppState, Caller},
     error::{ApiError, ErrorBody},
 };
@@ -63,6 +64,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_pending))
         .routes(routes!(get_user))
         .routes(routes!(assign_home_node))
+        .routes(routes!(list_user_grants))
+        .routes(routes!(list_node_users))
 }
 
 /// The user's home node, authorizing the caller against it. A user with no home node
@@ -141,4 +144,45 @@ async fn assign_home_node(
     let ctx = s.authorize(&caller, Some(&b.node_id)).await?;
     let user = s.writer.assign_home_node(&ctx, &id, &b.node_id).await?;
     Ok(Json(user.into()))
+}
+
+/// A user's active grants (not revoked, not expired). Requires admin on the user's home
+/// node or an ancestor (root admin if the user has no home node yet).
+#[utoipa::path(
+    get, path = "/v1/users/{id}/grants", tag = "users", security(("bearer" = [])),
+    params(("id" = String, Path)),
+    responses(
+        (status = 200, body = Vec<GrantDto>),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+    )
+)]
+async fn list_user_grants(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<GrantDto>>, ApiError> {
+    let user = load_user(&s, &caller, &id).await?;
+    s.authorize(&caller, user.home_node_id.as_ref()).await?;
+    let grants = s.writer.get_user_grants(&id, true).await?;
+    Ok(Json(grants.into_iter().map(Into::into).collect()))
+}
+
+/// Users whose home node is this node. Requires admin on the node or an ancestor.
+#[utoipa::path(
+    get, path = "/v1/nodes/{id}/users", tag = "users", security(("bearer" = [])),
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = Vec<UserDto>),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    )
+)]
+async fn list_node_users(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<UserDto>>, ApiError> {
+    s.authorize(&caller, Some(&id)).await?;
+    let users = s.writer.get_node_users(&id).await?;
+    Ok(Json(users.into_iter().map(Into::into).collect()))
 }

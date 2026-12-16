@@ -33,6 +33,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
             &DeviceRequest {
                 device_id: new_device_id.clone(),
                 node_id: fixtures::node::CLIENT_A,
+                name: None,
             },
         )
         .await
@@ -47,6 +48,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
             &DeviceRequest {
                 device_id: new_device_id.clone(),
                 node_id: fixtures::node::CLIENT_B,
+                name: None,
             },
         )
         .await
@@ -62,6 +64,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
             &DeviceRequest {
                 device_id: "another device".to_owned(),
                 node_id: non_existent_id,
+                name: None,
             },
         )
         .await
@@ -135,6 +138,7 @@ async fn test_crud_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error
             &DeviceRequest {
                 device_id: new_device_id.clone(),
                 node_id: fixtures::node::COMPANY_A,
+                name: None,
             },
         )
         .await

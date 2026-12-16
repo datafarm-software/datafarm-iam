@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
 };
 use chrono::{DateTime, Utc};
-use resources::db::grants::{Grant, NewGrant, Role, UpdateGrant};
+use resources::db::grants::{Grant, NodeGrant, NewGrant, Role, UpdateGrant};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -85,10 +85,41 @@ pub struct ChangeExpiry {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
+/// A grant visible at a node: held there or inherited from an ancestor.
+#[derive(Serialize, ToSchema)]
+pub struct NodeGrantDto {
+    pub id: Uuid,
+    /// The node the grant was made on (an ancestor, for inherited grants).
+    pub node_id: Uuid,
+    pub user_id: String,
+    pub email: String,
+    pub role: RoleDto,
+    pub granted_at: DateTime<Utc>,
+    pub expires_at: Option<DateTime<Utc>>,
+    /// True when `expires_at` has passed. Expired grants no longer confer access.
+    pub expired: bool,
+}
+
+impl From<NodeGrant> for NodeGrantDto {
+    fn from(g: NodeGrant) -> Self {
+        Self {
+            id: g.id,
+            node_id: g.node_id,
+            user_id: g.user_id,
+            email: g.email,
+            role: g.role.into(),
+            granted_at: g.granted_at,
+            expires_at: g.expires_at,
+            expired: g.expired,
+        }
+    }
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_grant))
         .routes(routes!(change_expiry, revoke_grant))
+        .routes(routes!(list_node_grants))
 }
 
 /// Node of a grant, authorizing the caller against it. An unknown grant is only
@@ -179,4 +210,24 @@ async fn revoke_grant(
     let node = grant_node(&s, &caller, &id).await?;
     let ctx = s.authorize(&caller, Some(&node)).await?;
     Ok(Json(s.writer.revoke_grant(&ctx, &id).await?.into()))
+}
+
+/// Grants at a node and inherited from its ancestors. Revoked grants are omitted;
+/// expired ones are flagged. Requires admin on the node or an ancestor.
+#[utoipa::path(
+    get, path = "/v1/nodes/{id}/grants", tag = "grants", security(("bearer" = [])),
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = Vec<NodeGrantDto>),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    )
+)]
+async fn list_node_grants(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<NodeGrantDto>>, ApiError> {
+    s.authorize(&caller, Some(&id)).await?;
+    let grants = s.writer.get_node_grants_inherited(&id).await?;
+    Ok(Json(grants.into_iter().map(Into::into).collect()))
 }

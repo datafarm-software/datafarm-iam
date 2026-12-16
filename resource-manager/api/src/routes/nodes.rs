@@ -40,6 +40,15 @@ impl From<Node> for NodeDto {
     }
 }
 
+/// One node of a subtree listing.
+#[derive(Serialize, ToSchema)]
+pub struct TreeNodeDto {
+    pub id: Uuid,
+    pub parent_id: Option<Uuid>,
+    pub name: String,
+    pub keycloak_org_id: Option<String>,
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct CreateNode {
     /// Required: hierarchies only grow downward, so roots are not created through the API.
@@ -63,6 +72,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_node, find_node_by_org))
         .routes(routes!(get_node, rename_node, delete_node))
+        .routes(routes!(get_node_tree))
 }
 
 /// Get a node by id. Requires admin on the node or an ancestor.
@@ -187,4 +197,34 @@ async fn delete_node(
     let ctx = s.authorize(&caller, Some(&id)).await?;
     s.writer.delete_node(&ctx, &id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The node and all its descendants as a flat list, parents before children.
+/// Requires admin on the node or an ancestor.
+#[utoipa::path(
+    get, path = "/v1/nodes/{id}/tree", tag = "nodes", security(("bearer" = [])),
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = Vec<TreeNodeDto>),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    )
+)]
+async fn get_node_tree(
+    State(s): State<AppState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<TreeNodeDto>>, ApiError> {
+    s.authorize(&caller, Some(&id)).await?;
+    let nodes = s.writer.get_node_subtree(&id).await?;
+    Ok(Json(
+        nodes
+            .into_iter()
+            .map(|n| TreeNodeDto {
+                id: n.id,
+                parent_id: n.parent_id,
+                name: n.name,
+                keycloak_org_id: n.keycloak_org_id,
+            })
+            .collect(),
+    ))
 }

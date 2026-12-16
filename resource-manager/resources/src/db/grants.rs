@@ -271,3 +271,53 @@ impl IamWriter {
         Ok(grant)
     }
 }
+
+/// A grant as shown on a node: either held at the node itself or inherited from an
+/// ancestor. `node_id` is the node the grant was made on.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct NodeGrant {
+    pub id: Uuid,
+    pub node_id: Uuid,
+    pub user_id: String,
+    pub email: String,
+    pub role: Role,
+    pub granted_at: DateTime<Utc>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub expired: bool,
+}
+
+impl IamWriter {
+    /// Grants at `node_id` and at every ancestor of it, with the grantee's email.
+    /// Revoked grants are omitted; expired ones are returned with `expired = true`.
+    /// `Error::NotFound` if the node doesn't exist.
+    pub async fn get_node_grants_inherited(&self, node_id: &Uuid) -> Result<Vec<NodeGrant>, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(tx.as_mut())
+            .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM iam.nodes WHERE id = $1)")
+                .bind(node_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+        if !exists {
+            return Err(Error::NotFound);
+        }
+        let grants = sqlx::query_as::<_, NodeGrant>(
+            "SELECT g.id, g.node_id, g.user_id, u.email, g.role, g.granted_at, g.expires_at,
+                    (g.expires_at IS NOT NULL AND g.expires_at <= now()) AS expired
+               FROM iam.grants g
+               JOIN iam.users u ON u.id = g.user_id
+               JOIN iam.nodes gn ON gn.id = g.node_id
+               JOIN iam.nodes target ON target.id = $1
+              WHERE gn.path @> target.path
+                AND g.revoked_at IS NULL
+              ORDER BY nlevel(gn.path), u.email, g.role, g.id",
+        )
+        .bind(node_id)
+        .fetch_all(tx.as_mut())
+        .await?;
+        tx.commit().await?;
+        Ok(grants)
+    }
+}

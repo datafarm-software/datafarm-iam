@@ -66,6 +66,7 @@ CREATE INDEX users_pending_idx ON iam.users (id) WHERE status = 'pending';
 CREATE TABLE iam.devices (
   device_id  text PRIMARY KEY,
   node_id    uuid NOT NULL REFERENCES iam.nodes(id),
+  name       text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX devices_node_idx ON iam.devices (node_id);

@@ -8,12 +8,14 @@ use uuid::Uuid;
 pub struct DeviceRequest {
     pub device_id: String,
     pub node_id: Uuid,
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Device {
     pub device_id: String,
     pub node_id: Uuid,
+    pub name: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -69,10 +71,11 @@ impl IamWriter {
     ) -> Result<Device, Error> {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let device = sqlx::query_as::<_, Device>(
-            "INSERT INTO iam.devices (device_id, node_id) VALUES ($1, $2) RETURNING *",
+            "INSERT INTO iam.devices (device_id, node_id, name) VALUES ($1, $2, $3) RETURNING *",
         )
         .bind(&device.device_id)
         .bind(device.node_id)
+        .bind(&device.name)
         .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
@@ -85,6 +88,28 @@ impl IamWriter {
             {
                 Error::NotFound
             }
+            sqlx::Error::RowNotFound => Error::NotFound,
+            other => Error::Database(other),
+        })?;
+        tx.commit().await?;
+        Ok(device)
+    }
+
+    pub async fn update_device_name(
+        &self,
+        ctx: &AuditContext,
+        device_id: &str,
+        name: Option<&str>,
+    ) -> Result<Device, Error> {
+        let mut tx = audit::begin(&self.pool, ctx).await?;
+        let device = sqlx::query_as::<_, Device>(
+            "UPDATE iam.devices SET name = $2 WHERE device_id = $1 RETURNING *",
+        )
+        .bind(device_id)
+        .bind(name)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(|e| match e {
             sqlx::Error::RowNotFound => Error::NotFound,
             other => Error::Database(other),
         })?;

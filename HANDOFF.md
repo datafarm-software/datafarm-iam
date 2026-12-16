@@ -15,6 +15,15 @@ IAM decides which users reach which devices, at what role. Keycloak owns identit
 - The caller is the token `sub`, which must be an IAM user holding an `admin` grant on the target node or an ancestor. Every mutation is audited with `azp` and caller.
 - Unknown device/grant/user returns 404 only to root admins, otherwise 403.
 
+## Admin UI read endpoints (additive, issue #6)
+All require admin on the node (or the user's home node) or an ancestor, with the usual 403-vs-404 rule.
+- `GET /v1/nodes/{id}/tree`: the node and its descendants, parents first.
+- `GET /v1/nodes/{id}/devices`: devices directly on the node.
+- `GET /v1/nodes/{id}/grants`: active grants on the node and its ancestors (inherited); expired ones carry `expired: true`, revoked are omitted.
+- `GET /v1/nodes/{id}/users`: users homed on the node.
+- `GET /v1/users/{id}/grants`: the user's active grants.
+- `iam.devices.name` is nullable; the migration was edited in place, so dev DBs must be dropped and re-migrated. The `iam_api_v1` reader contract is unchanged.
+
 ## Running state (dev)
 - Keycloak client `datafarm-admin` (public, standard flow + PKCE, direct grants off) and Keycloak user `entity@datafarm.co.za`, bootstrapped as the DataFarm root node's admin (`resources bootstrap`, idempotent). That user must set a password in the Keycloak console.
 - Env for the API: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `ADMIN_ALLOWED_AZP`, `KEYCLOAK_WEBHOOK_SECRET`.
@@ -23,7 +32,7 @@ IAM decides which users reach which devices, at what role. Keycloak owns identit
 ## For the device provisioner
 - Per the glossary, the provisioner acts as the **Organization account** (DataFarm's is `datafarm-admin`). It needs its own OAuth client added to `ADMIN_ALLOWED_AZP`, and that account needs an `admin` grant at or above the nodes it provisions into.
 - **Every new client that uses a Keycloak service account must be bootstrapped first.** Enabling "Service accounts" on a client creates a hidden Keycloak user (`service-account-<clientId>`) with its own `sub`, which is not the `sub` of `datafarm-admin`/`entity@...`. IAM only learns about users via the Keycloak webhook, and that does not reliably deliver service-account users, so the `sub` is unknown to IAM and the API returns 403 "admin grant required" even though the token and `azp` are valid. Steps: (1) add the client id to `ADMIN_ALLOWED_AZP`; (2) read the service account's `sub` from Keycloak (client -> Service account roles -> user, or decode a token); (3) run `cargo run resources bootstrap <root-name> <service-account-sub> <placeholder-email>` (pass an explicit email, the default is `entity@datafarm.co.za`).
-- Device creation: `POST /v1/devices` (device id + node id). Move: `PUT /v1/devices/{id}/node` (needs admin over both nodes).
+- Device creation: `POST /v1/devices` (device id + node id + optional `name`; the provisioner can send a human-readable `name`). Rename or clear it with `PATCH /v1/devices/{id}` (admin on the device's node or an ancestor; audited). Still non-idempotent. Move: `PUT /v1/devices/{id}/node` (needs admin over both nodes).
 
 ## Reader gaps for a provisioner (open)
 `iam-reader` is built for user->device access checks. It exposes `nodes`, `user_context`, `scope`, `roles_on_device`, `accessible_devices(_with_roles)`, `device_placement`, and `changes`.

@@ -50,6 +50,7 @@ async fn test_audit_rows_per_operation(pool: PgPool) -> Result<(), Box<dyn std::
             &DeviceRequest {
                 device_id: "audit device".to_owned(),
                 node_id: fixtures::node::CLIENT_A,
+                name: None,
             },
         )
         .await?;

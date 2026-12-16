@@ -125,6 +125,76 @@
                         "bearer": []
                     }
                 ]
+            },
+            "patch": {
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Set, change or clear a device's name. Requires admin on its node or an ancestor.",
+                "operationId": "update_device",
+                "parameters": [
+                    {
+                        "name": "device_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateDevice"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeviceDto"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
             }
         },
         "/v1/devices/{device_id}/node": {
@@ -726,6 +796,234 @@
                 ]
             }
         },
+        "/v1/nodes/{id}/devices": {
+            "get": {
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Devices placed directly at a node. Requires admin on the node or an ancestor.",
+                "operationId": "list_node_devices",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/DeviceDto"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            }
+        },
+        "/v1/nodes/{id}/grants": {
+            "get": {
+                "tags": [
+                    "grants"
+                ],
+                "summary": "Grants at a node and inherited from its ancestors. Revoked grants are omitted;\nexpired ones are flagged. Requires admin on the node or an ancestor.",
+                "operationId": "list_node_grants",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/NodeGrantDto"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            }
+        },
+        "/v1/nodes/{id}/tree": {
+            "get": {
+                "tags": [
+                    "nodes"
+                ],
+                "summary": "The node and all its descendants as a flat list, parents before children.\nRequires admin on the node or an ancestor.",
+                "operationId": "get_node_tree",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/TreeNodeDto"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            }
+        },
+        "/v1/nodes/{id}/users": {
+            "get": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "Users whose home node is this node. Requires admin on the node or an ancestor.",
+                "operationId": "list_node_users",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/UserDto"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            }
+        },
         "/v1/users/pending": {
             "get": {
                 "tags": [
@@ -795,6 +1093,71 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/UserDto"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorBody"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            }
+        },
+        "/v1/users/{id}/grants": {
+            "get": {
+                "tags": [
+                    "users"
+                ],
+                "summary": "A user's active grants (not revoked, not expired). Requires admin on the user's home\nnode or an ancestor (root admin if the user has no home node yet).",
+                "operationId": "list_user_grants",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/GrantDto"
+                                    }
                                 }
                             }
                         }
@@ -1009,6 +1372,13 @@
                     "device_id": {
                         "type": "string"
                     },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Optional human-readable label."
+                    },
                     "node_id": {
                         "type": "string",
                         "format": "uuid"
@@ -1128,6 +1498,54 @@
                     }
                 }
             },
+            "NodeGrantDto": {
+                "type": "object",
+                "description": "A grant visible at a node: held there or inherited from an ancestor.",
+                "required": [
+                    "id",
+                    "node_id",
+                    "user_id",
+                    "email",
+                    "role",
+                    "granted_at",
+                    "expired"
+                ],
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "expired": {
+                        "type": "boolean",
+                        "description": "True when `expires_at` has passed. Expired grants no longer confer access."
+                    },
+                    "expires_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "granted_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "node_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The node the grant was made on (an ancestor, for inherited grants)."
+                    },
+                    "role": {
+                        "$ref": "#/components/schemas/RoleDto"
+                    },
+                    "user_id": {
+                        "type": "string"
+                    }
+                }
+            },
             "RegisterDevice": {
                 "type": "object",
                 "required": [
@@ -1137,6 +1555,12 @@
                 "properties": {
                     "device_id": {
                         "type": "string"
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "node_id": {
                         "type": "string",
@@ -1162,6 +1586,48 @@
                     "manager",
                     "member"
                 ]
+            },
+            "TreeNodeDto": {
+                "type": "object",
+                "description": "One node of a subtree listing.",
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "keycloak_org_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "parent_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    }
+                }
+            },
+            "UpdateDevice": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "New name; null clears it."
+                    }
+                }
             },
             "UserDto": {
                 "type": "object",

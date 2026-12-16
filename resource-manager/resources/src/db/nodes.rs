@@ -175,3 +175,29 @@ impl IamWriter {
         Ok(node)
     }
 }
+
+impl IamWriter {
+    /// The node and all its descendants, parents before children.
+    /// Returns `Error::NotFound` when the node doesn't exist.
+    pub async fn get_node_subtree(&self, node_id: &Uuid) -> Result<Vec<Node>, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(tx.as_mut())
+            .await?;
+        let nodes = sqlx::query_as::<_, Node>(
+            "SELECT n.id, n.parent_id, n.path::text AS path, n.name, n.keycloak_org_id, n.created_at
+               FROM iam.nodes n
+               JOIN iam.nodes root ON root.id = $1
+              WHERE n.path <@ root.path
+              ORDER BY nlevel(n.path), n.name, n.id",
+        )
+        .bind(node_id)
+        .fetch_all(tx.as_mut())
+        .await?;
+        tx.commit().await?;
+        if nodes.is_empty() {
+            return Err(Error::NotFound);
+        }
+        Ok(nodes)
+    }
+}
