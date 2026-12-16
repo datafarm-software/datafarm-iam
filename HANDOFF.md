@@ -33,5 +33,16 @@ IAM decides which users reach which devices, at what role. Keycloak owns identit
 - Deploy: mount or copy `keycloak-theme/datafarm` to Keycloak's `themes/datafarm` directory (e.g. `/opt/keycloak/themes/datafarm`), then restart Keycloak.
 - Enable for the admin UI only: realm `DataFarm` -> Clients -> `datafarm-admin-ui` -> Login settings -> Login theme = `datafarm`. Other clients keep their current look.
 - Background is a copy of `resource-manager/ui/assets/orange-orchard.png` (`resources/img/background.png`).
-- Brand tokens: `resource-manager/ui/assets/brand.css` is the source; the theme carries a copy at `resources/css/brand.css`.
+- Brand tokens: `resource-manager/ui/styles/brand.css` is the source; the theme carries a copy at `resources/css/brand.css`.
 - Logos are copies of `resource-manager/ui/assets/logo-*.svg`; update both when the brand changes.
+
+## Admin UI crate (`resource-manager/ui`)
+
+- Server-rendered (axum + askama), no DB, one embedded stylesheet (`styles/brand.css` + `styles/app.css`), static files in `static/`.
+- Keycloak client `datafarm-admin-ui` (confidential, auth code + PKCE). It forwards the user's own access token to the admin API (ADR 0003), so the client must be in `ADMIN_ALLOWED_AZP`.
+- Env (`.env` via dotenvy): `KEYCLOAK_ISSUER`, `UI_CLIENT_ID`, `UI_CLIENT_SECRET`, `API_BASE_URL`, `UI_PUBLIC_URL`, `UI_BIND` (default `0.0.0.0:8083`).
+- Keycloak client URLs: redirect `{UI_PUBLIC_URL}/auth/callback`, post-logout `{UI_PUBLIC_URL}/`.
+- `KEYCLOAK_ISSUER` must match the token `iss` the API expects, so browse Keycloak via the same hostname (`keycloak` in `/etc/hosts`).
+- Sessions: in-memory behind the `SessionStore` trait (lost on restart). Cookie `df_admin_session`.
+- The home page needs `GET /v1/users/{id}/grants` (issue #6); until then it shows "Not available".
+- Tests: `cargo test -p ui` (fake OIDC provider + fake API).

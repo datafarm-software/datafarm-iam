@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Welcome</h1>
+<p>You are an admin of {{ admin_nodes }} node{% if admin_nodes != 1 %}s{% endif %}. The node tree will appear here.</p>
+{% endblock %}

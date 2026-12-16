@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}DataFarm admin{% endblock %}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/"><img src="/static/logo-icon.svg" alt="" height="32"><span>Data<b>Farm</b> <small>admin</small></span></a>
+    {% if let Some(user) = ctx.user %}
+    <form class="who" method="post" action="/logout">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <span title="{% if let Some(e) = user.email %}{{ e }}{% endif %}">{{ user.name }}</span>
+      <button type="submit" class="link">Log out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main>
+    {% for f in ctx.flash %}<p class="flash {{ f.class }}" role="status">{{ f.text }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
