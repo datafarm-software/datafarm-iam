@@ -22,7 +22,7 @@ _Avoid_: org unit, group, folder
 A node with no parent. DataFarm's own node is the root of the hierarchy.
 
 **Device**:
-An IoT field unit. Sits at exactly one **Node**. A device with no node is reachable by nobody.
+An IoT field unit. Sits at exactly one **Node**. A device with no node is reachable by nobody. May carry a human-readable name, a display label only; the device id stays its identity.
 _Avoid_: station, field unit (those are vendor words for the same thing)
 
 **User**:
