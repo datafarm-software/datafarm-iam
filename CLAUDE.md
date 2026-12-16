@@ -11,3 +11,9 @@ Default five-label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, 
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Dev workspace
+
+Services are reachable by hostname from the dev environment:
+- Keycloak 26.8 at `keycloak:8080` (realm `DataFarm`; stock login theme is `keycloak.v2`, PatternFly 5).
+- Postgres (PostGIS) at `postgis:5432`.

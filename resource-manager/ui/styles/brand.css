@@ -1,0 +1,11 @@
+/* DataFarm brand tokens. Palette from datafarm.co.za / platform.datafarm.co.za.
+   Copied into keycloak-theme/datafarm/login/resources/css/brand.css; keep both in sync. */
+:root {
+  --df-blue: #2552a5;
+  --df-green: #00bc00;
+  --df-action: #0a72e1;
+  --df-action-hover: #0a72a9;
+  --df-border: #ddd;
+  --df-surface: #f2f7fc;
+  --df-font-heading: "HurmitNerdFont", ui-monospace, monospace;
+}

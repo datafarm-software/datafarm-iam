@@ -27,3 +27,11 @@ IAM decides which users reach which devices, at what role. Keycloak owns identit
 
 ## Reader gaps for a provisioner (open)
 `iam-reader` is built for user->device access checks. It exposes `nodes`, `user_context`, `scope`, `roles_on_device`, `accessible_devices(_with_roles)`, `device_placement`, and `changes`.
+
+## Keycloak login theme
+- Theme source: `keycloak-theme/datafarm/login/` (extends the stock `keycloak.v2` login theme, Keycloak 26.8; CSS and images only).
+- Deploy: mount or copy `keycloak-theme/datafarm` to Keycloak's `themes/datafarm` directory (e.g. `/opt/keycloak/themes/datafarm`), then restart Keycloak.
+- Enable for the admin UI only: realm `DataFarm` -> Clients -> `datafarm-admin-ui` -> Login settings -> Login theme = `datafarm`. Other clients keep their current look.
+- Background is a copy of `resource-manager/ui/assets/orange-orchard.png` (`resources/img/background.png`).
+- Brand tokens: `resource-manager/ui/assets/brand.css` is the source; the theme carries a copy at `resources/css/brand.css`.
+- Logos are copies of `resource-manager/ui/assets/logo-*.svg`; update both when the brand changes.
