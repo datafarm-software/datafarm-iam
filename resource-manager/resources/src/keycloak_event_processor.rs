@@ -1,4 +1,4 @@
-use crate::db::audit::{AuditContext, Channel, Origin};
+use crate::db::audit::AuditContext;
 use crate::db::users::{NewUser, UpdateUser};
 use crate::error::Error;
 use crate::keycloak_event_processor::UserEventKind::{Created, Deleted, Updated};
@@ -40,8 +40,12 @@ impl TryFrom<WireEvent> for UserEvent {
 
     fn try_from(w: WireEvent) -> Result<Self, Self::Error> {
         let kind = match (w.event_type.as_str(), w.representation) {
-            ("admin.USER-CREATE", Some(u)) => UserEventKind::Created(u.into()),
-            ("admin.USER-UPDATE", Some(u)) => UserEventKind::Updated(u.into()),
+            ("admin.USER-CREATE", Some(u)) => {
+                UserEventKind::Created(u.into_snapshot(&w.resource_id))
+            }
+            ("admin.USER-UPDATE", Some(u)) => {
+                UserEventKind::Updated(u.into_snapshot(&w.resource_id))
+            }
             ("admin.USER-DELETE", _) => UserEventKind::Deleted,
             ("admin.USER-CREATE" | "admin.USER-UPDATE", None) => {
                 return Err(WebhookRejection::BadPayload(
@@ -76,7 +80,8 @@ pub struct UserSnapshot {
     pub email: Option<String>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
-    pub enabled: bool,
+    /// `None` when the admin request did not set it: leave the status unchanged.
+    pub enabled: Option<bool>,
     pub email_verified: bool,
     pub attributes: HashMap<String, Vec<String>>,
 }
@@ -104,13 +109,16 @@ pub struct WireEvent {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WireUser {
-    #[serde(rename = "id")]
-    user_id: String,
+    /// Absent from the admin request body; the id is in the event's `resourceId`.
+    #[serde(rename = "id", default)]
+    user_id: Option<String>,
+    #[serde(default)]
     username: String,
     email: Option<String>,
     first_name: Option<String>,
     last_name: Option<String>,
-    enabled: bool,
+    #[serde(default)]
+    enabled: Option<bool>,
     #[serde(default)]
     email_verified: bool,
     #[serde(default)]
@@ -141,10 +149,11 @@ where
     Ok(details.user_id)
 }
 
-impl From<WireUser> for UserSnapshot {
-    fn from(u: WireUser) -> Self {
-        Self {
-            user_id: u.user_id,
+impl WireUser {
+    fn into_snapshot(self, resource_id: &str) -> UserSnapshot {
+        let u = self;
+        UserSnapshot {
+            user_id: u.user_id.unwrap_or_else(|| resource_id.to_owned()),
             username: u.username,
             email: u.email,
             first_name: u.first_name,
@@ -187,8 +196,27 @@ where
             return Err(WebhookRejection::Unauthorized);
         }
 
-        let wire: WireEvent = serde_json::from_slice(&body)
+        // Webhooks subscribed to `*` also deliver client, realm and login events whose
+        // shape differs from a user event. Decide on the type alone first, so those
+        // are acknowledged instead of rejected as malformed.
+        #[derive(Deserialize)]
+        struct Probe {
+            #[serde(rename = "type", default)]
+            event_type: String,
+        }
+        let probe: Probe = serde_json::from_slice(&body)
             .map_err(|e| WebhookRejection::BadPayload(e.to_string()))?;
+        if !matches!(
+            probe.event_type.as_str(),
+            "admin.USER-CREATE" | "admin.USER-UPDATE" | "admin.USER-DELETE"
+        ) {
+            return Err(WebhookRejection::Ignored);
+        }
+
+        let wire: WireEvent = serde_json::from_slice(&body).map_err(|e| {
+            eprintln!("keycloak webhook: cannot parse {} event: {e}", probe.event_type);
+            WebhookRejection::BadPayload(e.to_string())
+        })?;
 
         UserEvent::try_from(wire).map(UserWebhook)
     }
@@ -255,7 +283,12 @@ impl IamWriter {
     ///
     /// Failures (unknown user, duplicate id, ...) are returned to the caller unchanged.
     pub async fn keycloak_event_respond(&self, ev: UserEvent) -> Result<(), Error> {
-        let ctx = AuditContext::user(ev.admin_id, Channel::System, Origin::default());
+        // The Keycloak admin who acted is usually not an IAM user (`audit_log.actor_id`
+        // references `users`), so the actor is `system` and the admin is kept in the reason.
+        let ctx = AuditContext::system().reason(format!(
+            "keycloak event {} by keycloak admin {}",
+            ev.event_id, ev.admin_id
+        ));
         match ev.kind {
             Created(u) => {
                 self.insert_user(
@@ -292,10 +325,14 @@ impl IamWriter {
                     }
                     Err(e) => return Err(e),
                 }
-                if u.enabled {
-                    self.restore_user(&ctx, &u.user_id).await?;
-                } else {
-                    self.deactivate_user(&ctx, &u.user_id).await?;
+                match u.enabled {
+                    Some(true) => {
+                        self.restore_user(&ctx, &u.user_id).await?;
+                    }
+                    Some(false) => {
+                        self.deactivate_user(&ctx, &u.user_id).await?;
+                    }
+                    None => {}
                 }
             }
             Deleted => {
@@ -303,5 +340,41 @@ impl IamWriter {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    fn wire(kind: &str, representation: &str) -> WireEvent {
+        serde_json::from_value(serde_json::json!({
+            "type": kind,
+            "uid": "6f1c1b0e-6c0e-4a43-9d5e-0d6f6a2f4f11",
+            "realmName": "DataFarm",
+            "resourceId": "kc-user-1",
+            "time": 1,
+            "authDetails": { "userId": "kc-admin" },
+            "representation": representation,
+        }))
+        .unwrap()
+    }
+
+    /// Admin events carry the request body: no `id`, and `enabled` only if it was sent.
+    #[test]
+    fn admin_request_body_without_id_or_enabled_is_accepted() {
+        let w = wire("admin.USER-CREATE", r#"{"username":"tom","email":"t@x.io"}"#);
+        let ev = UserEvent::try_from(w).ok().unwrap();
+        let UserEventKind::Created(u) = ev.kind else { panic!("not created") };
+        assert_eq!(u.user_id, "kc-user-1");
+        assert_eq!(u.enabled, None);
+    }
+
+    #[test]
+    fn explicit_enabled_is_kept() {
+        let w = wire("admin.USER-UPDATE", r#"{"enabled":false}"#);
+        let ev = UserEvent::try_from(w).ok().unwrap();
+        let UserEventKind::Updated(u) = ev.kind else { panic!("not updated") };
+        assert_eq!(u.enabled, Some(false));
     }
 }

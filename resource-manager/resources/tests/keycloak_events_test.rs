@@ -28,7 +28,7 @@ fn snapshot(kc_id: &str, email: Option<&str>) -> UserSnapshot {
         email: email.map(str::to_owned),
         first_name: Some("Some".to_owned()),
         last_name: Some("One".to_owned()),
-        enabled: true,
+        enabled: Some(true),
         email_verified: true,
         attributes: HashMap::new(),
     }
@@ -47,7 +47,7 @@ fn event(kc_id: &str, kind: UserEventKind) -> UserEvent {
 
 fn updated(kc_id: &str, email: Option<&str>, enabled: bool) -> UserEvent {
     let mut snap = snapshot(kc_id, email);
-    snap.enabled = enabled;
+    snap.enabled = Some(enabled);
     event(kc_id, UserEventKind::Updated(snap))
 }
 
@@ -85,6 +85,22 @@ async fn created_event_inserts_pending_user(
     // and it shows up in the pending queue
     let pending = writer.list_pending_users().await?;
     assert!(pending.iter().any(|u| u.id == user.id));
+    Ok(())
+}
+
+/// The Keycloak admin who made the change is usually not an IAM user; the audit row
+/// must not require it to be (audit_log.actor_id references users).
+#[sqlx::test(migrations = "./migrations", fixtures("nodes", "users"))]
+async fn created_event_by_a_keycloak_admin_unknown_to_iam_is_applied(
+    pool: PgPool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let writer = writer(&pool).await;
+    let mut ev = created("new_user", Some("new.user@example.com"));
+    ev.admin_id = "keycloak-admin-not-in-iam".to_owned();
+
+    writer.keycloak_event_respond(ev).await?;
+
+    assert_eq!(writer.get_user("new_user").await?.status, UserStatus::Pending);
     Ok(())
 }
 
