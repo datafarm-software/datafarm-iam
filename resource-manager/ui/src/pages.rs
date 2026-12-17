@@ -29,13 +29,50 @@ pub struct Ctx {
     pub user: Option<UserView>,
     pub csrf: String,
     pub flash: Vec<FlashView>,
+    /// Users awaiting placement; `Some` only for root admins.
+    pub pending: Option<usize>,
+}
+
+pub struct NodeView {
+    pub id: String,
+    pub name: String,
+    pub org: Option<String>,
+    pub can_delete: bool,
+}
+
+pub struct DeviceView {
+    pub id: String,
+    pub name: String,
+}
+
+pub struct PersonView {
+    pub id: String,
+    pub email: String,
+}
+
+pub struct GrantRow {
+    pub id: String,
+    pub email: String,
+    pub role: String,
+    /// `YYYY-MM-DD`, empty when the grant never expires.
+    pub expires: String,
+    pub expired: bool,
+    pub inherited: bool,
+    /// Name of the ancestor an inherited grant was made on.
+    pub via: String,
 }
 
 #[derive(Template)]
-#[template(path = "home.html")]
-pub struct HomePage {
+#[template(path = "node.html")]
+pub struct NodePage {
     pub ctx: Ctx,
-    pub admin_nodes: usize,
+    pub tree_html: String,
+    pub node: NodeView,
+    pub children: Vec<PersonView>,
+    pub devices: Vec<DeviceView>,
+    pub users: Vec<PersonView>,
+    pub grants: Vec<GrantRow>,
+    pub candidates: Vec<PersonView>,
 }
 
 #[derive(Template)]
@@ -50,4 +87,18 @@ pub struct ErrorPage {
     pub ctx: Ctx,
     pub title: &'static str,
     pub message: String,
+}
+
+pub struct PlaceRow {
+    pub id: String,
+    pub email: String,
+}
+
+#[derive(Template)]
+#[template(path = "pending.html")]
+pub struct PendingPage {
+    pub ctx: Ctx,
+    pub users: Vec<PlaceRow>,
+    /// `email` holds the node's path, e.g. "DataFarm / Client A".
+    pub nodes: Vec<PersonView>,
 }

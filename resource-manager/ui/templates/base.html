@@ -10,6 +10,7 @@
 <body>
   <header class="site-header">
     <a class="brand" href="/"><img src="/static/logo-icon.svg" alt="" height="32"><span>Data<b>Farm</b> <small>admin</small></span></a>
+    {% if let Some(n) = ctx.pending %}<a class="pending-link" href="/users/pending">Pending users ({{ n }})</a>{% endif %}
     {% if let Some(user) = ctx.user %}
     <form class="who" method="post" action="/logout">
       <input type="hidden" name="csrf" value="{{ ctx.csrf }}">

@@ -100,7 +100,7 @@ async fn list_pending(
 }
 
 /// Get a user. Requires admin on the user's home node or an ancestor (root admin
-/// if the user has no home node yet).
+/// if the user has no home node yet). A user may always read themselves.
 #[utoipa::path(
     get, path = "/v1/users/{id}", tag = "users", security(("bearer" = [])),
     params(("id" = String, Path)),
@@ -116,7 +116,9 @@ async fn get_user(
     Path(id): Path<String>,
 ) -> Result<Json<UserDto>, ApiError> {
     let user = load_user(&s, &caller, &id).await?;
-    s.authorize(&caller, user.home_node_id.as_ref()).await?;
+    if caller.user_id != id {
+        s.authorize(&caller, user.home_node_id.as_ref()).await?;
+    }
     Ok(Json(user.into()))
 }
 
@@ -147,7 +149,8 @@ async fn assign_home_node(
 }
 
 /// A user's active grants (not revoked, not expired). Requires admin on the user's home
-/// node or an ancestor (root admin if the user has no home node yet).
+/// node or an ancestor (root admin if the user has no home node yet). A user may always
+/// read their own grants.
 #[utoipa::path(
     get, path = "/v1/users/{id}/grants", tag = "users", security(("bearer" = [])),
     params(("id" = String, Path)),
@@ -163,7 +166,9 @@ async fn list_user_grants(
     Path(id): Path<String>,
 ) -> Result<Json<Vec<GrantDto>>, ApiError> {
     let user = load_user(&s, &caller, &id).await?;
-    s.authorize(&caller, user.home_node_id.as_ref()).await?;
+    if caller.user_id != id {
+        s.authorize(&caller, user.home_node_id.as_ref()).await?;
+    }
     let grants = s.writer.get_user_grants(&id, true).await?;
     Ok(Json(grants.into_iter().map(Into::into).collect()))
 }

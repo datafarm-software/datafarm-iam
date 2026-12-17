@@ -1075,7 +1075,7 @@
                 "tags": [
                     "users"
                 ],
-                "summary": "Get a user. Requires admin on the user's home node or an ancestor (root admin\nif the user has no home node yet).",
+                "summary": "Get a user. Requires admin on the user's home node or an ancestor (root admin\nif the user has no home node yet). A user may always read themselves.",
                 "operationId": "get_user",
                 "parameters": [
                     {
@@ -1137,7 +1137,7 @@
                 "tags": [
                     "users"
                 ],
-                "summary": "A user's active grants (not revoked, not expired). Requires admin on the user's home\nnode or an ancestor (root admin if the user has no home node yet).",
+                "summary": "A user's active grants (not revoked, not expired). Requires admin on the user's home\nnode or an ancestor (root admin if the user has no home node yet). A user may always\nread their own grants.",
                 "operationId": "list_user_grants",
                 "parameters": [
                     {

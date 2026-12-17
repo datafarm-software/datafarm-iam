@@ -34,7 +34,7 @@ pub fn session_handle(parts: &Parts) -> Result<SessionHandle, AppError> {
 pub async fn ctx(handle: &SessionHandle) -> Ctx {
     let mut s = handle.lock().await;
     let user = s.auth.as_ref().map(|a| UserView { name: a.identity.name.clone(), email: a.identity.email.clone() });
-    Ctx { user, csrf: s.csrf.clone(), flash: std::mem::take(&mut s.flash).into_iter().map(Into::into).collect() }
+    Ctx { user, csrf: s.csrf.clone(), flash: std::mem::take(&mut s.flash).into_iter().map(Into::into).collect(), pending: None }
 }
 
 pub fn render<T: Template>(t: T) -> Result<Html<String>, AppError> {
@@ -94,7 +94,7 @@ pub async fn finish_middleware(req: Request, next: Next) -> Response {
     if let Some(info) = resp.extensions_mut().remove::<ErrorInfo>() {
         let ctx = match &handle {
             Some(h) => ctx(h).await,
-            None => Ctx { user: None, csrf: String::new(), flash: vec![] },
+            None => Ctx { user: None, csrf: String::new(), flash: vec![], pending: None },
         };
         let status = resp.status();
         let body = ErrorPage { ctx, title: info.title, message: info.message }

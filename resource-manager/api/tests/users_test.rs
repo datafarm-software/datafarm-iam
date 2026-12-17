@@ -163,7 +163,8 @@ api_test!(
                 None,
             )
             .await;
-        assert_eq!(s, StatusCode::FORBIDDEN);
+        // a user may always read themselves, admin or not
+        assert_eq!(s, StatusCode::OK);
         let (s, _) = app
             .call(
                 "GET",

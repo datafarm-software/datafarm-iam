@@ -127,6 +127,65 @@ struct Api {
     /// Bearer tokens the API accepts.
     accepted: Mutex<Vec<String>>,
     seen: Mutex<Vec<(String, String)>>,
+    /// Canned answers for everything else, keyed `"METHOD /path"`. Writes with no entry answer 204.
+    routes: Mutex<HashMap<String, (u16, Value)>>,
+    /// Every non-grants-list request: (method, path, JSON body, bearer token).
+    calls: Mutex<Vec<(String, String, Value, String)>>,
+}
+
+const ROOT: &str = "22222222-2222-2222-2222-222222222222";
+const CHILD: &str = "33333333-3333-3333-3333-333333333333";
+
+async fn anything(
+    State(a): State<Arc<Api>>,
+    method: axum::http::Method,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    let bearer = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let token = bearer.strip_prefix("Bearer ").unwrap_or("").to_string();
+    if !a.accepted.lock().unwrap().iter().any(|t| *t == token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let path = uri.path().to_string();
+    a.calls.lock().unwrap().push((method.to_string(), path.clone(), serde_json::from_slice(&body).unwrap_or(Value::Null), token));
+    match a.routes.lock().unwrap().get(&format!("{method} {path}")) {
+        Some((code, body)) => (StatusCode::from_u16(*code).unwrap(), Json(body.clone())).into_response(),
+        None if method == axum::http::Method::GET => StatusCode::NOT_FOUND.into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
+}
+
+fn default_routes() -> HashMap<String, (u16, Value)> {
+    let mut r = HashMap::new();
+    r.insert(
+        format!("GET /v1/nodes/{ROOT}/tree"),
+        (200, json!([
+            {"id": ROOT, "parent_id": null, "name": "Farm <One>", "keycloak_org_id": "org-1"},
+            {"id": CHILD, "parent_id": ROOT, "name": "Barn", "keycloak_org_id": null},
+        ])),
+    );
+    r.insert(
+        format!("GET /v1/nodes/{ROOT}/devices"),
+        (200, json!([{"device_id": "dev-1", "name": "Gate sensor"}])),
+    );
+    r.insert(format!("GET /v1/nodes/{ROOT}/users"), (200, json!([{"id": SUB, "email": "ada@example.com"}])));
+    r.insert(format!("GET /v1/nodes/{CHILD}/users"), (200, json!([{"id": "u2", "email": "bob@example.com"}])));
+    r.insert(format!("GET /v1/nodes/{CHILD}/devices"), (200, json!([])));
+    r.insert(
+        format!("GET /v1/nodes/{ROOT}/grants"),
+        (200, json!([{"id": "aaaaaaaa-0000-0000-0000-000000000001", "node_id": ROOT, "user_id": SUB, "email": "ada@example.com", "role": "admin", "expires_at": null, "expired": false}])),
+    );
+    r.insert(
+        format!("GET /v1/nodes/{CHILD}/grants"),
+        (200, json!([
+            {"id": "aaaaaaaa-0000-0000-0000-000000000001", "node_id": ROOT, "user_id": SUB, "email": "ada@example.com", "role": "admin", "expires_at": null, "expired": false},
+            {"id": "aaaaaaaa-0000-0000-0000-000000000002", "node_id": CHILD, "user_id": "u2", "email": "bob@example.com", "role": "manager", "expires_at": "2027-01-31T23:59:59Z", "expired": false},
+        ])),
+    );
+    r.insert(format!("GET /v1/nodes/{CHILD}"), (200, json!({"id": CHILD, "parent_id": ROOT})));
+    r
 }
 
 async fn grants(State(a): State<Arc<Api>>, Path(id): Path<String>, headers: HeaderMap) -> axum::response::Response {
@@ -142,11 +201,13 @@ async fn grants(State(a): State<Arc<Api>>, Path(id): Path<String>, headers: Head
 
 async fn spawn_api() -> (String, Arc<Api>) {
     let a = Arc::new(Api {
-        reply: Mutex::new((200, json!([{"node_id": "22222222-2222-2222-2222-222222222222", "role": "admin"}]))),
+        reply: Mutex::new((200, json!([{"node_id": ROOT, "role": "admin"}]))),
         accepted: Mutex::new(vec!["access-1".into(), "access-2".into()]),
         seen: Default::default(),
+        routes: Mutex::new(default_routes()),
+        calls: Default::default(),
     });
-    let url = spawn(Router::new().route("/v1/users/{id}/grants", get(grants)).with_state(a.clone())).await;
+    let url = spawn(Router::new().route("/v1/users/{id}/grants", get(grants)).fallback(anything).with_state(a.clone())).await;
     (url, a)
 }
 
@@ -283,7 +344,7 @@ async fn login_round_trip_shows_user_and_calls_api_as_that_user() {
     let r = w.browser.get("/").await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.body.contains("Ada Lovelace"));
-    assert!(r.body.contains("admin of 1 node."));
+    assert!(r.body.contains("Farm &lt;One&gt;"));
     let seen = w.api.seen.lock().unwrap().clone();
     assert_eq!(seen.last().unwrap(), &(SUB.to_string(), "Bearer access-1".to_string()));
 }
@@ -449,4 +510,187 @@ async fn serves_the_stylesheet_with_brand_tokens() {
     let r = w.browser.get("/static/app.css").await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.body.contains("--df-blue") && r.body.contains(".site-header"));
+}
+
+async fn logged_in() -> World {
+    let mut w = world().await;
+    w.log_in(None).await;
+    w
+}
+
+fn calls_of(w: &World, method: &str) -> Vec<(String, Value)> {
+    w.api.calls.lock().unwrap().iter().filter(|c| c.0 == method).map(|c| (c.1.clone(), c.2.clone())).collect()
+}
+
+#[tokio::test]
+async fn home_shows_the_tree_and_the_roots_detail() {
+    let mut w = logged_in().await;
+    let r = w.browser.get("/").await;
+    assert_eq!(r.status, StatusCode::OK);
+    // names are escaped, the org marker shows, the selected node is highlighted
+    assert!(r.body.contains(r#"<a href="/nodes/22222222-2222-2222-2222-222222222222" class="sel">Farm &lt;One&gt;</a> <span class="org""#), "{}", r.body);
+    assert!(r.body.contains(r#"<details open>"#));
+    assert!(r.body.contains(r#"<a href="/nodes/33333333-3333-3333-3333-333333333333">Barn</a>"#));
+    // the detail panel: device, homed user, own direct grant
+    assert!(r.body.contains("Gate sensor") && r.body.contains("dev-1"));
+    assert!(r.body.contains("ada@example.com"));
+    assert!(r.body.contains("/grants/aaaaaaaa-0000-0000-0000-000000000001/revoke"));
+    // the picker offers users homed anywhere in the tree
+    assert!(r.body.contains(r#"<option value="u2">bob@example.com</option>"#));
+    // every API call carried the user's own token
+    assert!(w.api.calls.lock().unwrap().iter().all(|c| c.3 == "access-1"));
+}
+
+#[tokio::test]
+async fn child_page_opens_the_path_and_separates_inherited_grants() {
+    let mut w = logged_in().await;
+    let r = w.browser.get(&format!("/nodes/{CHILD}")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body.contains(r#"class="sel">Barn</a>"#));
+    assert!(r.body.contains("<details open>"), "the path to the selected node is open");
+    assert!(r.body.contains("(inherited from Farm &#60;One&#62;)"));
+    // the inherited grant can't be edited here, the direct one can
+    assert!(!r.body.contains("/grants/aaaaaaaa-0000-0000-0000-000000000001/revoke"));
+    assert!(r.body.contains("/grants/aaaaaaaa-0000-0000-0000-000000000002/revoke"));
+    assert!(r.body.contains(r#"value="2027-01-31""#));
+    // a leaf without devices can be deleted; the root cannot
+    assert!(r.body.contains(&format!("/nodes/{CHILD}/delete")));
+    let root = w.browser.get("/").await;
+    assert!(!root.body.contains(&format!("/nodes/{ROOT}/delete")));
+
+    // a node outside the administered trees isn't available
+    let r = w.browser.get("/nodes/99999999-9999-9999-9999-999999999999").await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn node_forms_call_the_api_and_flash_the_outcome() {
+    let mut w = logged_in().await;
+    let token = csrf_of(&w.browser.get("/").await.body);
+
+    let r = w.browser.post_form(&format!("/nodes/{ROOT}/children"), &format!("csrf={token}&name=+Paddock+&keycloak_org_id=")).await;
+    assert_eq!((r.status, r.location()), (StatusCode::SEE_OTHER, format!("/nodes/{ROOT}")));
+    assert_eq!(calls_of(&w, "POST").pop().unwrap(), ("/v1/nodes".into(), json!({"parent_id": ROOT, "name": "Paddock", "keycloak_org_id": null})));
+    assert!(w.browser.get(&format!("/nodes/{ROOT}")).await.body.contains("Added"));
+
+    w.browser.post_form(&format!("/nodes/{ROOT}/children"), &format!("csrf={token}&name=Org&keycloak_org_id=org-9")).await;
+    assert_eq!(calls_of(&w, "POST").pop().unwrap().1["keycloak_org_id"], "org-9");
+
+    let r = w.browser.post_form(&format!("/nodes/{CHILD}/rename"), &format!("csrf={token}&name=Big+Barn")).await;
+    assert_eq!(r.location(), format!("/nodes/{CHILD}"));
+    assert_eq!(calls_of(&w, "PATCH").pop().unwrap(), (format!("/v1/nodes/{CHILD}"), json!({"name": "Big Barn"})));
+
+    // an empty name never reaches the API
+    let before = w.api.calls.lock().unwrap().len();
+    w.browser.post_form(&format!("/nodes/{ROOT}/children"), &format!("csrf={token}&name=+")).await;
+    assert_eq!(w.api.calls.lock().unwrap().len(), before);
+    assert!(w.browser.get(&format!("/nodes/{ROOT}")).await.body.contains("needs a name"));
+
+    // delete goes back to the parent
+    let r = w.browser.post_form(&format!("/nodes/{CHILD}/delete"), &format!("csrf={token}")).await;
+    assert_eq!(r.location(), format!("/nodes/{ROOT}"));
+    assert_eq!(calls_of(&w, "DELETE").pop().unwrap().0, format!("/v1/nodes/{CHILD}"));
+    assert!(w.browser.get(&format!("/nodes/{ROOT}")).await.body.contains("Node deleted"));
+
+    // an API refusal comes back as a flash message, not an error page
+    w.api.routes.lock().unwrap().insert("POST /v1/nodes".into(), (422, json!({"error": "maximum depth reached"})));
+    let r = w.browser.post_form(&format!("/nodes/{ROOT}/children"), &format!("csrf={token}&name=Deep")).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    let page = w.browser.get(&format!("/nodes/{ROOT}")).await;
+    assert!(page.body.contains("flash-error") && page.body.contains("maximum depth reached"));
+
+    w.api.routes.lock().unwrap().insert(format!("DELETE /v1/nodes/{CHILD}"), (409, json!({"error": "node is not empty"})));
+    let r = w.browser.post_form(&format!("/nodes/{CHILD}/delete"), &format!("csrf={token}")).await;
+    assert_eq!(r.location(), format!("/nodes/{CHILD}"));
+    assert!(w.browser.get(&format!("/nodes/{CHILD}")).await.body.contains("node is not empty"));
+}
+
+#[tokio::test]
+async fn grant_forms_call_the_api_and_flash_the_outcome() {
+    let mut w = logged_in().await;
+    let token = csrf_of(&w.browser.get("/").await.body);
+    let gid = "aaaaaaaa-0000-0000-0000-000000000002";
+
+    let r = w.browser.post_form(&format!("/nodes/{CHILD}/grants"), &format!("csrf={token}&user_id=u2&role=member&expires_at=2027-02-03")).await;
+    assert_eq!(r.location(), format!("/nodes/{CHILD}"));
+    assert_eq!(
+        calls_of(&w, "POST").pop().unwrap(),
+        ("/v1/grants".into(), json!({"user_id": "u2", "node_id": CHILD, "role": "member", "expires_at": "2027-02-03T23:59:59Z"}))
+    );
+    assert!(w.browser.get("/").await.body.contains("Grant added"));
+
+    w.browser.post_form(&format!("/nodes/{CHILD}/grants"), &format!("csrf={token}&user_id=u2&role=member&expires_at=")).await;
+    assert_eq!(calls_of(&w, "POST").pop().unwrap().1["expires_at"], Value::Null);
+
+    // a malformed date is rejected before the API is called
+    let before = w.api.calls.lock().unwrap().len();
+    w.browser.post_form(&format!("/nodes/{CHILD}/grants"), &format!("csrf={token}&user_id=u2&role=member&expires_at=soon")).await;
+    assert_eq!(w.api.calls.lock().unwrap().len(), before);
+    assert!(w.browser.get("/").await.body.contains("The expiry date isn"));
+
+    let r = w.browser.post_form(&format!("/grants/{gid}/expiry"), &format!("csrf={token}&node_id={CHILD}&expires_at=2028-01-01")).await;
+    assert_eq!(r.location(), format!("/nodes/{CHILD}"));
+    assert_eq!(calls_of(&w, "PATCH").pop().unwrap(), (format!("/v1/grants/{gid}"), json!({"expires_at": "2028-01-01T23:59:59Z"})));
+    w.browser.post_form(&format!("/grants/{gid}/expiry"), &format!("csrf={token}&node_id={CHILD}&expires_at=")).await;
+    assert_eq!(calls_of(&w, "PATCH").pop().unwrap().1, json!({"expires_at": null}));
+
+    let r = w.browser.post_form(&format!("/grants/{gid}/revoke"), &format!("csrf={token}&node_id={CHILD}")).await;
+    assert_eq!(r.location(), format!("/nodes/{CHILD}"));
+    assert_eq!(calls_of(&w, "DELETE").pop().unwrap().0, format!("/v1/grants/{gid}"));
+    assert!(w.browser.get("/").await.body.contains("Grant revoked"));
+
+    // a duplicate grant (409) and a forbidden change surface as flashes
+    w.api.routes.lock().unwrap().insert("POST /v1/grants".into(), (409, json!({"error": "user already has an active grant on this node"})));
+    w.browser.post_form(&format!("/nodes/{CHILD}/grants"), &format!("csrf={token}&user_id=u2&role=admin")).await;
+    assert!(w.browser.get("/").await.body.contains("already has an active grant"));
+    w.api.routes.lock().unwrap().insert(format!("DELETE /v1/grants/{gid}"), (403, json!({"error": "forbidden"})));
+    w.browser.post_form(&format!("/grants/{gid}/revoke"), &format!("csrf={token}&node_id={CHILD}")).await;
+    assert!(w.browser.get("/").await.body.contains("You don"));
+}
+
+#[tokio::test]
+async fn pending_users_are_listed_and_placed_for_root_admins() {
+    let mut w = logged_in().await;
+    // not a root admin: no header link, and the page is not available
+    assert!(!w.browser.get("/").await.body.contains("Pending users"));
+    assert_eq!(w.browser.get("/users/pending").await.status, StatusCode::NOT_FOUND);
+
+    w.api.routes.lock().unwrap().insert(
+        "GET /v1/users/pending".into(),
+        (200, json!([{"id": "p1", "email": "new@example.com"}, {"id": "p2", "email": "newer@example.com"}])),
+    );
+    let home = w.browser.get("/").await;
+    assert!(home.body.contains("Pending users (2)"));
+
+    let page = w.browser.get("/users/pending").await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("new@example.com") && page.body.contains("newer@example.com"));
+    assert!(page.body.contains(&format!(r#"<option value="{CHILD}">Farm &#60;One&#62; / Barn</option>"#)), "{}", page.body);
+    let token = csrf_of(&page.body);
+
+    // place with a first role: home node first, then the grant
+    let r = w.browser.post_form("/users/p1/place", &format!("csrf={token}&node_id={CHILD}&role=member")).await;
+    assert_eq!((r.status, r.location()), (StatusCode::SEE_OTHER, "/users/pending".to_string()));
+    let calls = w.api.calls.lock().unwrap().clone();
+    let tail: Vec<_> = calls.iter().rev().take(2).rev().map(|c| (c.0.clone(), c.1.clone(), c.2.clone())).collect();
+    assert_eq!(tail[0], ("PUT".into(), "/v1/users/p1/home-node".into(), json!({"node_id": CHILD})));
+    assert_eq!(tail[1], ("POST".into(), "/v1/grants".into(), json!({"user_id": "p1", "node_id": CHILD, "role": "member"})));
+    assert!(w.browser.get("/users/pending").await.body.contains("User placed and granted a role."));
+
+    // no role: just the placement
+    w.browser.post_form("/users/p2/place", &format!("csrf={token}&node_id={CHILD}&role=")).await;
+    assert_eq!(w.api.calls.lock().unwrap().last().unwrap().0, "PUT");
+    assert!(w.browser.get("/users/pending").await.body.contains("User placed."));
+
+    // no node chosen: nothing is sent
+    let before = w.api.calls.lock().unwrap().len();
+    w.browser.post_form("/users/p2/place", &format!("csrf={token}&node_id=&role=")).await;
+    assert_eq!(w.api.calls.lock().unwrap().len(), before);
+    assert!(w.browser.get("/users/pending").await.body.contains("Pick a node"));
+
+    // an API refusal is a flash, and no grant is attempted after it
+    w.api.routes.lock().unwrap().insert("PUT /v1/users/p1/home-node".into(), (409, json!({"error": "user is already placed"})));
+    w.browser.post_form("/users/p1/place", &format!("csrf={token}&node_id={CHILD}&role=admin")).await;
+    assert_eq!(w.api.calls.lock().unwrap().last().unwrap().0, "PUT");
+    assert!(w.browser.get("/users/pending").await.body.contains("user is already placed"));
 }

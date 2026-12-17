@@ -268,3 +268,31 @@ api_test!(user_grants_authorization, |app: TestApp, _| async move {
     let (s, _) = app.call("GET", "/v1/users/nobody/grants", Some(&token_for(user::BOB)), None).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 });
+
+api_test!(user_can_read_self_and_own_grants, |app: TestApp, _| async move {
+    // Tom is only a manager, not an admin of anything, yet may read himself.
+    let tok = token_for(user::TOM);
+    let (s, v) = app.call("GET", &format!("/v1/users/{}", user::TOM), Some(&tok), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["id"], user::TOM);
+    let (s, v) = app
+        .call("GET", &format!("/v1/users/{}/grants", user::TOM), Some(&tok), None)
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v.as_array().unwrap().len(), 1);
+    // a pending user (no home node) can read themselves too
+    let (s, _) = app
+        .call(
+            "GET",
+            &format!("/v1/users/{}/grants", user::PENDING_USER),
+            Some(&token_for(user::PENDING_USER)),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    // but self-read doesn't open anyone else
+    let (s, _) = app
+        .call("GET", &format!("/v1/users/{}", user::BOB), Some(&tok), None)
+        .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+});

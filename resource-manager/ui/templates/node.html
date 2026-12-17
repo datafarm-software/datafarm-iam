@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="layout">
+  <nav class="tree" aria-label="Nodes">{{ tree_html|safe }}</nav>
+  <section class="detail">
+    <h1>{{ node.name }}{% if node.org.is_some() %} <span class="org" title="Keycloak organization">org</span>{% endif %}</h1>
+    {% if let Some(org) = node.org %}<p class="muted">Keycloak organization id: <code>{{ org }}</code></p>{% endif %}
+
+    <form class="inline" method="post" action="/nodes/{{ node.id }}/rename">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <label>Rename <input name="name" value="{{ node.name }}" required></label>
+      <button type="submit">Rename</button>
+    </form>
+    {% if node.can_delete %}
+    <form class="inline" method="post" action="/nodes/{{ node.id }}/delete" onsubmit="return confirm('Delete this node?')">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <button type="submit" class="danger">Delete node</button>
+    </form>
+    {% endif %}
+
+    <h2>Child nodes</h2>
+    <ul>{% for c in children %}<li><a href="/nodes/{{ c.id }}">{{ c.email }}</a></li>{% else %}<li class="muted">None yet.</li>{% endfor %}</ul>
+    <form method="post" action="/nodes/{{ node.id }}/children">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <label>Name <input name="name" required></label>
+      <label>Keycloak organization id <input name="keycloak_org_id"></label>
+      <small class="muted">Optional. Paste the id of an existing Keycloak organization to tie this node to it; the UI doesn't create organizations.</small>
+      <button type="submit">Add child node</button>
+    </form>
+
+    <h2>Devices</h2>
+    <ul>{% for d in devices %}<li>{% if !d.name.is_empty() %}{{ d.name }} · {% endif %}<code>{{ d.id }}</code></li>{% else %}<li class="muted">No devices.</li>{% endfor %}</ul>
+
+    <h2>Users</h2>
+    <ul>{% for u in users %}<li>{{ u.email }}</li>{% else %}<li class="muted">No users are homed here.</li>{% endfor %}</ul>
+
+    <h2>Grants</h2>
+    <table class="grants">
+      <thead><tr><th>User</th><th>Role</th><th>Expires</th><th></th></tr></thead>
+      <tbody>
+      {% for g in grants %}
+        <tr class="{% if g.inherited %}inherited{% endif %}">
+          <td>{{ g.email }}</td>
+          <td>{{ g.role }}{% if g.inherited %} <span class="muted">(inherited from {{ g.via }})</span>{% endif %}</td>
+          {% if g.inherited %}
+          <td>{% if g.expires.is_empty() %}never{% else %}{{ g.expires }}{% endif %}{% if g.expired %} (expired){% endif %}</td><td></td>
+          {% else %}
+          <td>
+            <form class="inline" method="post" action="/grants/{{ g.id }}/expiry">
+              <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+              <input type="hidden" name="node_id" value="{{ node.id }}">
+              <input type="date" name="expires_at" value="{{ g.expires }}" aria-label="Expiry date">
+              <button type="submit">Set</button>{% if g.expired %} <span class="muted">(expired)</span>{% endif %}
+            </form>
+          </td>
+          <td>
+            <form class="inline" method="post" action="/grants/{{ g.id }}/revoke" onsubmit="return confirm('Revoke this grant?')">
+              <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+              <input type="hidden" name="node_id" value="{{ node.id }}">
+              <button type="submit" class="danger">Revoke</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">No grants.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <form method="post" action="/nodes/{{ node.id }}/grants">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <label>User
+        <select name="user_id" required>
+          {% for c in candidates %}<option value="{{ c.id }}">{{ c.email }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Role
+        <select name="role"><option>admin</option><option>manager</option><option>member</option></select>
+      </label>
+      <label>Expires <input type="date" name="expires_at"></label>
+      <button type="submit">Grant role</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
