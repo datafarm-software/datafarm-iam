@@ -65,6 +65,8 @@ pub struct DevicePlacement {
     pub device_id: String,
     pub node_id: Uuid,
     pub node_path: String,
+    /// Display label only; `device_id` stays the identity.
+    pub name: Option<String>,
 }
 
 /// A change notification from `iam_v1_changes`. Ids only; re-query to learn the new state.

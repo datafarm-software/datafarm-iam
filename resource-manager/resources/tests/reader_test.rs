@@ -53,7 +53,14 @@ async fn scope_roles_and_placement(pool: PgPool) -> Result<(), Box<dyn std::erro
 
     let place = r.device_placement(fixtures::device::DEV_1001).await?.expect("placed");
     assert_eq!(place.node_id, fixtures::node::CLIENT_A);
+    assert_eq!(place.name, None);
     assert!(r.device_placement("no-such-device").await?.is_none());
+
+    let w = resources::writer::IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
+    let ctx = resources::db::audit::AuditContext::system();
+    w.update_device_name(&ctx, fixtures::device::DEV_1001, Some("Gate sensor")).await?;
+    let named = r.device_placement(fixtures::device::DEV_1001).await?.expect("placed");
+    assert_eq!(named.name.as_deref(), Some("Gate sensor"));
 
     let devs = r.accessible_devices_with_roles(fixtures::user::TOM).await?;
     assert!(devs.contains(&(fixtures::device::DEV_1001.to_string(), Role::Manager)));

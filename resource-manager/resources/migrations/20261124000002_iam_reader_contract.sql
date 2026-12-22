@@ -28,9 +28,9 @@ CREATE SCHEMA iam_api_v1;
 CREATE VIEW iam_api_v1.meta AS
   SELECT 1 AS major, 0 AS minor;
 
--- Where every device sits. No personal data.
+-- Where every device sits, and its optional display label. No personal data.
 CREATE VIEW iam_api_v1.device_placement AS
-  SELECT d.device_id, d.node_id, n.path::text AS node_path
+  SELECT d.device_id, d.node_id, n.path::text AS node_path, d.name
     FROM iam.devices d
     JOIN iam.nodes n ON n.id = d.node_id;
 

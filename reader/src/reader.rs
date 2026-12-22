@@ -89,13 +89,13 @@ impl IamReader {
     }
 
     pub async fn device_placement(&self, device_id: &str) -> Result<Option<DevicePlacement>, Error> {
-        let row: Option<(String, Uuid, String)> = sqlx::query_as(
-            "SELECT device_id, node_id, node_path FROM iam_api_v1.device_placement WHERE device_id = $1",
+        let row: Option<(String, Uuid, String, Option<String>)> = sqlx::query_as(
+            "SELECT device_id, node_id, node_path, name FROM iam_api_v1.device_placement WHERE device_id = $1",
         )
         .bind(device_id)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(|(device_id, node_id, node_path)| DevicePlacement { device_id, node_id, node_path }))
+        Ok(row.map(|(device_id, node_id, node_path, name)| DevicePlacement { device_id, node_id, node_path, name }))
     }
 
     pub async fn changes(&self) -> Result<ChangeStream, Error> {

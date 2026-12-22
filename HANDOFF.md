@@ -23,7 +23,7 @@ All require admin on the node (or the user's home node) or an ancestor, with the
 - `GET /v1/nodes/{id}/users`: users homed on the node.
 - `GET /v1/users/{id}/grants`: the user's active grants.
 - Self-read: a caller may always `GET /v1/users/{id}` and `GET /v1/users/{id}/grants` for their own id, admin or not. It is read-only and grants no management power; the UI uses it to find the logged-in user's administered trees.
-- `iam.devices.name` is nullable; the migration was edited in place, so dev DBs must be dropped and re-migrated. The `iam_api_v1` reader contract is unchanged.
+- `iam.devices.name` is nullable; the migration was edited in place, so dev DBs must be dropped and re-migrated. `iam_api_v1.device_placement` and `iam-reader`'s `DevicePlacement` expose `name`, also added by editing the migration in place.
 
 ## Running state (dev)
 - Keycloak client `datafarm-admin` (public, standard flow + PKCE, direct grants off) and Keycloak user `entity@datafarm.co.za`, bootstrapped as the DataFarm root node's admin (`resources bootstrap`, idempotent). That user must set a password in the Keycloak console.
