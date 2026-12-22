@@ -29,7 +29,17 @@
     </form>
 
     <h2>Devices</h2>
-    <ul>{% for d in devices %}<li>{% if !d.name.is_empty() %}{{ d.name }} · {% endif %}<code>{{ d.id }}</code></li>{% else %}<li class="muted">No devices.</li>{% endfor %}</ul>
+    <ul class="devices">
+    {% for d in devices %}
+      {% if d.name.is_empty() %}
+      <li><code>{{ d.id }}</code></li>
+      {% else %}
+      <li>{{ d.name }}<code class="device-id">{{ d.id }}</code></li>
+      {% endif %}
+    {% else %}
+      <li class="muted">No devices.</li>
+    {% endfor %}
+    </ul>
 
     <h2>Users</h2>
     <ul>{% for u in users %}<li>{{ u.email }}</li>{% else %}<li class="muted">No users are homed here.</li>{% endfor %}</ul>
