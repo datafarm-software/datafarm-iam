@@ -34,7 +34,7 @@ pub struct TreeNode {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
     pub name: String,
-    pub keycloak_org_id: Option<String>,
+    pub kc_org_alias: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

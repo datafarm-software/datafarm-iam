@@ -34,7 +34,7 @@ fn esc(s: &str) -> String {
 fn tree_html(nodes: &[TreeNode], at: Uuid, selected: Uuid, open: &HashSet<Uuid>) -> String {
     let Some(n) = nodes.iter().find(|n| n.id == at) else { return String::new() };
     let class = if n.id == selected { " class=\"sel\"" } else { "" };
-    let org = if n.keycloak_org_id.is_some() { " <span class=\"org\" title=\"Keycloak organization\">org</span>" } else { "" };
+    let org = if n.kc_org_alias.is_some() { " <span class=\"org\" title=\"Keycloak organization\">org</span>" } else { "" };
     let label = format!("<a href=\"/nodes/{}\"{class}>{}</a>{org}", n.id, esc(&n.name));
     let kids: Vec<&TreeNode> = nodes.iter().filter(|k| k.parent_id == Some(at)).collect();
     if kids.is_empty() {
@@ -148,7 +148,7 @@ async fn node_page(st: AppState, user: User, selected: Option<Uuid>) -> Result<H
     render(NodePage {
         ctx: Ctx { pending: pending_count(&st, &user).await?, ..ctx(&user.handle).await },
         tree_html,
-        node: NodeView { id: cur.id.to_string(), name: cur.name.clone(), org: cur.keycloak_org_id.clone(), can_delete },
+        node: NodeView { id: cur.id.to_string(), name: cur.name.clone(), org: cur.kc_org_alias.clone(), can_delete },
         children,
         devices: devices
             .into_iter()
@@ -191,7 +191,7 @@ fn blank_none(s: Option<String>) -> Option<String> {
 #[derive(Deserialize)]
 pub struct ChildForm {
     name: String,
-    keycloak_org_id: Option<String>,
+    kc_org_alias: Option<String>,
 }
 
 pub async fn create_child(
@@ -205,7 +205,7 @@ pub async fn create_child(
     if name.is_empty() {
         return Ok(flash_error(&user, "A node needs a name.", back).await);
     }
-    let body = serde_json::json!({ "parent_id": id, "name": name, "keycloak_org_id": blank_none(f.keycloak_org_id) });
+    let body = serde_json::json!({ "parent_id": id, "name": name, "kc_org_alias": blank_none(f.kc_org_alias) });
     let res = st.api.write(Method::POST, &user.access_token, "/v1/nodes", Some(body)).await;
     finish_write(&user, res, &format!("Added “{name}”."), back).await
 }

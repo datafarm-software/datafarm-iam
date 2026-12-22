@@ -276,7 +276,7 @@ END $$;
 -- Nodes: create, delete, and edits to the columns that matter. The path rewrite of
 -- descendants touches only `path`, so a subtree move yields one row for the moved root.
 CREATE TRIGGER nodes_audit
-  AFTER INSERT OR DELETE OR UPDATE OF parent_id, name, keycloak_org_id ON iam.nodes
+  AFTER INSERT OR DELETE OR UPDATE OF parent_id, name, kc_org_alias ON iam.nodes
   FOR EACH ROW EXECUTE FUNCTION iam.audit_change('node');
 CREATE TRIGGER users_audit
   AFTER INSERT OR UPDATE OR DELETE ON iam.users

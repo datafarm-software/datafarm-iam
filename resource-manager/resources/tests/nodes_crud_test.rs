@@ -31,23 +31,23 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
             &NewNode {
                 parent_id: Some(fixtures::node::CLIENT_A),
                 name: sub_division::node::SUB_DIVISION_NAME.to_owned(),
-                keycloak_org_id: Some("org id".to_owned()),
+                kc_org_alias: Some("org alias".to_owned()),
             },
         )
         .await
         .expect("insert should return node");
-    // Duplicate org id returns conflict. Some(org_id) signifies org root node.
+    // Duplicate org alias returns conflict. Some(org_alias) signifies org root node.
     let err = writer
         .insert_node(
             &ctx,
             &NewNode {
                 parent_id: Some(fixtures::node::CLIENT_B),
                 name: "Some New Name".to_owned(),
-                keycloak_org_id: Some("org id".to_owned()),
+                kc_org_alias: Some("org alias".to_owned()),
             },
         )
         .await
-        .expect_err("duplicate org id should return err");
+        .expect_err("duplicate org alias should return err");
     assert!(
         matches!(err, Error::Conflict(_)),
         "expected conflict, got {err:?}"
@@ -76,7 +76,7 @@ async fn test_crud_nodes(pool: PgPool) -> Result<(), Box<dyn std::error::Error>>
             &NewNode {
                 parent_id: Some(non_existent_node),
                 name: "Some New Name".to_owned(),
-                keycloak_org_id: Some("org id".to_owned()),
+                kc_org_alias: Some("org alias".to_owned()),
             },
         )
         .await
@@ -213,7 +213,7 @@ async fn test_crud_node_limit(pool: PgPool) -> Result<(), Box<dyn std::error::Er
             &NewNode {
                 parent_id: Some(uuid!("00000000-0000-0000-0000-000000000012")),
                 name: sub_division::node::SUB_DIVISION_NAME.to_owned(),
-                keycloak_org_id: Some("valid org id".to_owned()),
+                kc_org_alias: Some("valid org alias".to_owned()),
             },
         )
         .await

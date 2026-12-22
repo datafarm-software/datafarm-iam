@@ -208,7 +208,7 @@ api_test!(
         assert_eq!(n["id"], node::CLIENT_A.to_string());
         assert_eq!(n["parent_id"], node::COMPANY_A.to_string());
         assert_eq!(n["name"], node::CLIENT_A_NAME);
-        assert_eq!(n["keycloak_org_id"], node::CLIENT_A_ORG);
+        assert_eq!(n["kc_org_alias"], node::CLIENT_A_ORG);
         assert_eq!(n["path"], client_a_path());
     }
 );
@@ -259,12 +259,12 @@ api_test!(
             (node::CLIENT_B_ORG, node::CLIENT_B, node::CLIENT_B_NAME),
         ] {
             let (s, n) = app
-                .call("GET", &format!("/v1/nodes?keycloak_org_id={org}"), Some(&t), None)
+                .call("GET", &format!("/v1/nodes?kc_org_alias={org}"), Some(&t), None)
                 .await;
             assert_eq!(s, StatusCode::OK, "{org}: {n}");
             assert_eq!(n["id"], id.to_string());
             assert_eq!(n["name"], name);
-            assert_eq!(n["keycloak_org_id"], org);
+            assert_eq!(n["kc_org_alias"], org);
         }
     }
 );
@@ -272,7 +272,7 @@ api_test!(
 api_test!(
     find_node_by_org_unknown_org_is_404_for_root_admin_403_otherwise,
     |app: TestApp, _| async move {
-        let uri = "/v1/nodes?keycloak_org_id=no-such-org";
+        let uri = "/v1/nodes?kc_org_alias=no-such-org";
         let (s, _) = app
             .call("GET", uri, Some(&token_for(user::DF_USER)), None)
             .await;
@@ -291,7 +291,7 @@ api_test!(
         let (s, _) = app
             .call(
                 "GET",
-                &format!("/v1/nodes?keycloak_org_id={}", node::CLIENT_A_ORG),
+                &format!("/v1/nodes?kc_org_alias={}", node::CLIENT_A_ORG),
                 Some(&t),
                 None,
             )
@@ -301,7 +301,7 @@ api_test!(
         let (s, _) = app
             .call(
                 "GET",
-                &format!("/v1/nodes?keycloak_org_id={}", node::CLIENT_A_ORG),
+                &format!("/v1/nodes?kc_org_alias={}", node::CLIENT_A_ORG),
                 Some(&token_for(user::TOM)),
                 None,
             )
@@ -313,7 +313,7 @@ api_test!(
 api_test!(
     find_node_by_org_requires_query_and_valid_token,
     |app: TestApp, _| async move {
-        let uri = format!("/v1/nodes?keycloak_org_id={}", node::CLIENT_A_ORG);
+        let uri = format!("/v1/nodes?kc_org_alias={}", node::CLIENT_A_ORG);
         let (s, _) = app.call("GET", &uri, None, None).await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
         let (s, _) = app

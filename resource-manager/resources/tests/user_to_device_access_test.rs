@@ -26,7 +26,7 @@ async fn test_access_restrictions(pool: PgPool) -> Result<(), Box<dyn std::error
             &NewNode {
                 parent_id: Some(fixtures::node::CLIENT_A),
                 name: sub_division::node::SUB_DIVISION_NAME.to_owned(),
-                keycloak_org_id: None,
+                kc_org_alias: None,
             },
         )
         .await

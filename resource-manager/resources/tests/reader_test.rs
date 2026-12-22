@@ -21,7 +21,7 @@ async fn user_context_states_and_unknown(pool: PgPool) -> Result<(), Box<dyn std
     let tom = r.user_context(fixtures::user::TOM).await?.expect("tom");
     assert_eq!(tom.state, UserState::Active);
     assert_eq!(tom.home_node_id, Some(fixtures::node::CLIENT_A));
-    assert_eq!(tom.home_org_id.as_deref(), Some(fixtures::node::CLIENT_A_ORG));
+    assert_eq!(tom.home_org_alias.as_deref(), Some(fixtures::node::CLIENT_A_ORG));
 
     let p = r.user_context(fixtures::user::PENDING_USER).await?.expect("pending");
     assert_eq!(p.state, UserState::Pending);

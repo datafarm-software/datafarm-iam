@@ -120,7 +120,7 @@ async fn test_audit_subtree_move_writes_one_row(
             &NewNode {
                 parent_id: Some(fixtures::node::CLIENT_A),
                 name: "Audit Parent".to_owned(),
-                keycloak_org_id: None,
+                kc_org_alias: None,
             },
         )
         .await?;
@@ -130,7 +130,7 @@ async fn test_audit_subtree_move_writes_one_row(
             &NewNode {
                 parent_id: Some(node.id),
                 name: "Audit Child".to_owned(),
-                keycloak_org_id: None,
+                kc_org_alias: None,
             },
         )
         .await?;

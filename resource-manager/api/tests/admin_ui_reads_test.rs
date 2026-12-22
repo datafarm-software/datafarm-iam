@@ -89,7 +89,7 @@ api_test!(tree_returns_subtree_parents_first, |app: TestApp, _| async move {
     assert_eq!(a["name"], node::DATAFARM_NAME);
     let company = v.as_array().unwrap().iter().find(|n| n["id"] == node::COMPANY_A.to_string()).unwrap();
     assert_eq!(company["parent_id"], node::DATAFARM.to_string());
-    assert_eq!(company["keycloak_org_id"], node::COMPANY_A_ORG);
+    assert_eq!(company["kc_org_alias"], node::COMPANY_A_ORG);
 });
 
 api_test!(tree_is_scoped_to_the_subtree_and_requires_admin, |app: TestApp, _| async move {

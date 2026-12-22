@@ -41,7 +41,7 @@ CREATE TABLE iam.nodes (
   parent_id       uuid REFERENCES iam.nodes(id),     -- NULL = a root
   path            ltree NOT NULL UNIQUE,             -- built from ids, never names
   name            text NOT NULL,
-  keycloak_org_id text UNIQUE,                       -- non-null = tenant (org) boundary
+  kc_org_alias    text UNIQUE,                       -- non-null = tenant (org) boundary
   created_at      timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT nodes_max_depth CHECK (nlevel(path) <= 12)
 );

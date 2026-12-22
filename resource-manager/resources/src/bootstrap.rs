@@ -46,7 +46,7 @@ impl IamWriter {
                         &NewNode {
                             parent_id: None,
                             name: input.root_name.clone(),
-                            keycloak_org_id: None,
+                            kc_org_alias: None,
                         },
                     )
                     .await?;

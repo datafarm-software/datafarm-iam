@@ -23,7 +23,7 @@ pub struct NodeDto {
     pub path: String,
     pub name: String,
     /// Set when the node is a tenant (org) boundary.
-    pub keycloak_org_id: Option<String>,
+    pub kc_org_alias: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -34,7 +34,7 @@ impl From<Node> for NodeDto {
             parent_id: n.parent_id,
             path: n.path,
             name: n.name,
-            keycloak_org_id: n.keycloak_org_id,
+            kc_org_alias: n.kc_org_alias,
             created_at: n.created_at,
         }
     }
@@ -46,7 +46,7 @@ pub struct TreeNodeDto {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
     pub name: String,
-    pub keycloak_org_id: Option<String>,
+    pub kc_org_alias: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -54,7 +54,7 @@ pub struct CreateNode {
     /// Required: hierarchies only grow downward, so roots are not created through the API.
     pub parent_id: Uuid,
     pub name: String,
-    pub keycloak_org_id: Option<String>,
+    pub kc_org_alias: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -64,8 +64,8 @@ pub struct RenameNode {
 
 #[derive(Deserialize, IntoParams)]
 pub struct FindNodeQuery {
-    /// The Keycloak organization id the node is the tenant boundary for.
-    pub keycloak_org_id: String,
+    /// The Keycloak organization alias the node is the tenant boundary for.
+    pub kc_org_alias: String,
 }
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -110,7 +110,7 @@ async fn find_node_by_org(
     caller: Caller,
     Query(q): Query<FindNodeQuery>,
 ) -> Result<Json<NodeDto>, ApiError> {
-    match s.writer.get_node_by_org_id(&q.keycloak_org_id).await {
+    match s.writer.get_node_by_org_alias(&q.kc_org_alias).await {
         Ok(node) => {
             s.authorize(&caller, Some(&node.id)).await?;
             Ok(Json(node.into()))
@@ -146,7 +146,7 @@ async fn create_node(
             &NewNode {
                 parent_id: Some(b.parent_id),
                 name: b.name,
-                keycloak_org_id: b.keycloak_org_id,
+                kc_org_alias: b.kc_org_alias,
             },
         )
         .await?;
@@ -223,7 +223,7 @@ async fn get_node_tree(
                 id: n.id,
                 parent_id: n.parent_id,
                 name: n.name,
-                keycloak_org_id: n.keycloak_org_id,
+                kc_org_alias: n.kc_org_alias,
             })
             .collect(),
     ))

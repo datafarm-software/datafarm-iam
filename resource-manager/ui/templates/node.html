@@ -4,7 +4,7 @@
   <nav class="tree" aria-label="Nodes">{{ tree_html|safe }}</nav>
   <section class="detail">
     <h1>{{ node.name }}{% if node.org.is_some() %} <span class="org" title="Keycloak organization">org</span>{% endif %}</h1>
-    {% if let Some(org) = node.org %}<p class="muted">Keycloak organization id: <code>{{ org }}</code></p>{% endif %}
+    {% if let Some(org) = node.org %}<p class="muted">Keycloak organization alias: <code>{{ org }}</code></p>{% endif %}
 
     <form class="inline" method="post" action="/nodes/{{ node.id }}/rename">
       <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
@@ -23,7 +23,7 @@
     <form method="post" action="/nodes/{{ node.id }}/children">
       <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
       <label>Name <input name="name" required></label>
-      <label>Keycloak organization id <input name="keycloak_org_id"></label>
+      <label>Keycloak organization alias <input name="kc_org_alias"></label>
       <small class="muted">Optional. Paste the id of an existing Keycloak organization to tie this node to it; the UI doesn't create organizations.</small>
       <button type="submit">Add child node</button>
     </form>

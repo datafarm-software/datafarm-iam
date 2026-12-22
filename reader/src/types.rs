@@ -48,7 +48,7 @@ pub struct UserContext {
     pub state: UserState,
     pub home_node_id: Option<Uuid>,
     /// Identity-provider organisation id of the home node's tenant.
-    pub home_org_id: Option<String>,
+    pub home_org_alias: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

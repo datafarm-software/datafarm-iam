@@ -13,21 +13,21 @@ pub struct NewNode {
     pub parent_id: Option<Uuid>,
     pub name: String,
     /// Some(..) marks this node as a tenant (org) boundary.
-    pub keycloak_org_id: Option<String>,
+    pub kc_org_alias: Option<String>,
 }
 
 /// A full row of iam.nodes, as returned by `INSERT ... RETURNING` or a SELECT.
 ///
 /// `path` is an ltree in Postgres, which sqlx can't decode, so every query that returns
 /// it must cast: `path::text AS path`. Example column list:
-///   id, parent_id, path::text AS path, name, keycloak_org_id, created_at
+///   id, parent_id, path::text AS path, name, kc_org_alias, created_at
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Node {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
     pub path: String,
     pub name: String,
-    pub keycloak_org_id: Option<String>,
+    pub kc_org_alias: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -47,18 +47,18 @@ impl IamWriter {
     pub async fn insert_node(&self, ctx: &AuditContext, n: &NewNode) -> Result<Node, Error> {
         let mut tx = audit::begin(&self.pool, ctx).await?;
         let node = sqlx::query_as::<_, Node>(
-            "INSERT INTO iam.nodes (parent_id, name, keycloak_org_id)\
+            "INSERT INTO iam.nodes (parent_id, name, kc_org_alias)\
                 VALUES ($1, $2, $3)
                 RETURNING *, path::text AS path",
         )
         .bind(n.parent_id)
         .bind(&n.name)
-        .bind(&n.keycloak_org_id)
+        .bind(&n.kc_org_alias)
         .fetch_one(tx.as_mut())
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(db) if db.is_unique_violation() => {
-                Error::Conflict("a node with this keycloak org id already exists")
+                Error::Conflict("a node with this keycloak org alias already exists")
             }
             sqlx::Error::Database(db) if db.is_check_violation() => Error::NodeLimit,
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
@@ -127,7 +127,7 @@ impl IamWriter {
 
     pub async fn get_node(&self, node_id: &Uuid) -> Result<Node, Error> {
         let node = sqlx::query_as::<_, Node>(
-            "SELECT id, parent_id, path::text as path, name, keycloak_org_id, created_at
+            "SELECT id, parent_id, path::text as path, name, kc_org_alias, created_at
             FROM iam.nodes WHERE id = $1",
         )
         .bind(node_id)
@@ -141,13 +141,13 @@ impl IamWriter {
     }
 
     /// The node that is the tenant boundary for a Keycloak organization.
-    /// `keycloak_org_id` is unique, so there is at most one.
-    pub async fn get_node_by_org_id(&self, keycloak_org_id: &str) -> Result<Node, Error> {
+    /// `kc_org_alias` is unique, so there is at most one.
+    pub async fn get_node_by_org_alias(&self, kc_org_alias: &str) -> Result<Node, Error> {
         sqlx::query_as::<_, Node>(
-            "SELECT id, parent_id, path::text as path, name, keycloak_org_id, created_at
-            FROM iam.nodes WHERE keycloak_org_id = $1",
+            "SELECT id, parent_id, path::text as path, name, kc_org_alias, created_at
+            FROM iam.nodes WHERE kc_org_alias = $1",
         )
-        .bind(keycloak_org_id)
+        .bind(kc_org_alias)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| match e {
@@ -185,7 +185,7 @@ impl IamWriter {
             .execute(tx.as_mut())
             .await?;
         let nodes = sqlx::query_as::<_, Node>(
-            "SELECT n.id, n.parent_id, n.path::text AS path, n.name, n.keycloak_org_id, n.created_at
+            "SELECT n.id, n.parent_id, n.path::text AS path, n.name, n.kc_org_alias, n.created_at
                FROM iam.nodes n
                JOIN iam.nodes root ON root.id = $1
               WHERE n.path <@ root.path

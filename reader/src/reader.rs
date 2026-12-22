@@ -39,13 +39,13 @@ impl IamReader {
     /// `None` = unknown subject.
     pub async fn user_context(&self, sub: &str) -> Result<Option<UserContext>, Error> {
         let row: Option<(String, String, Option<Uuid>, Option<String>)> = sqlx::query_as(
-            "SELECT user_id, state, home_node_id, home_org_id FROM iam_api_v1.user_context($1)",
+            "SELECT user_id, state, home_node_id, home_org_alias FROM iam_api_v1.user_context($1)",
         )
         .bind(sub)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|(user_id, state, home_node_id, home_org_id)| {
-            Ok(UserContext { user_id, state: UserState::parse(&state)?, home_node_id, home_org_id })
+        row.map(|(user_id, state, home_node_id, home_org_alias)| {
+            Ok(UserContext { user_id, state: UserState::parse(&state)?, home_node_id, home_org_alias })
         })
         .transpose()
     }

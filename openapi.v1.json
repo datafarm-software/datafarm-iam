@@ -493,9 +493,9 @@
                 "operationId": "find_node_by_org",
                 "parameters": [
                     {
-                        "name": "keycloak_org_id",
+                        "name": "kc_org_alias",
                         "in": "query",
-                        "description": "The Keycloak organization id the node is the tenant boundary for.",
+                        "description": "The Keycloak organization alias the node is the tenant boundary for.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1341,7 +1341,7 @@
                     "name"
                 ],
                 "properties": {
-                    "keycloak_org_id": {
+                    "kc_org_alias": {
                         "type": [
                             "string",
                             "null"
@@ -1475,7 +1475,7 @@
                         "type": "string",
                         "format": "uuid"
                     },
-                    "keycloak_org_id": {
+                    "kc_org_alias": {
                         "type": [
                             "string",
                             "null"
@@ -1599,7 +1599,7 @@
                         "type": "string",
                         "format": "uuid"
                     },
-                    "keycloak_org_id": {
+                    "kc_org_alias": {
                         "type": [
                             "string",
                             "null"

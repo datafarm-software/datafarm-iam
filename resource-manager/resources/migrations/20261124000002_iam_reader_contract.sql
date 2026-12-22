@@ -35,19 +35,19 @@ CREATE VIEW iam_api_v1.device_placement AS
     JOIN iam.nodes n ON n.id = d.node_id;
 
 -- Who is this token's subject?
--- home_org_id = nearest ancestor-or-self org boundary of the home node: the tenant's
+-- home_org_alias = nearest ancestor-or-self org boundary of the home node: the tenant's
 -- identifier in the identity provider, matching the org claim in the user's token.
 -- state: active | pending | disabled. Zero rows = unknown subject.
 CREATE FUNCTION iam_api_v1.user_context(p_sub text)
-RETURNS TABLE (user_id text, state text, home_node_id uuid, home_org_id text)
+RETURNS TABLE (user_id text, state text, home_node_id uuid, home_org_alias text)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = iam, public, pg_temp AS $$
   SELECT u.id,
          u.status,
          u.home_node_id,
-         (SELECT o.keycloak_org_id
+         (SELECT o.kc_org_alias
             FROM nodes o
-           WHERE o.path @> hn.path AND o.keycloak_org_id IS NOT NULL
+           WHERE o.path @> hn.path AND o.kc_org_alias IS NOT NULL
            ORDER BY nlevel(o.path) DESC
            LIMIT 1)
     FROM users u
