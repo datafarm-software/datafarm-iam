@@ -40,6 +40,8 @@ pub struct TreeNode {
 #[derive(Debug, Clone, Deserialize)]
 pub struct NodeInfo {
     pub parent_id: Option<Uuid>,
+    #[serde(default)]
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

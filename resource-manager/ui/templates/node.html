@@ -29,17 +29,34 @@
     </form>
 
     <h2>Devices</h2>
-    <ul class="devices">
-    {% for d in devices %}
-      {% if d.name.is_empty() %}
-      <li><code>{{ d.id }}</code></li>
-      {% else %}
-      <li>{{ d.name }}<code class="device-id">{{ d.id }}</code></li>
-      {% endif %}
+    {% if devices.is_empty() %}
+    <p class="muted">No devices.</p>
     {% else %}
-      <li class="muted">No devices.</li>
-    {% endfor %}
-    </ul>
+    <form id="move-form" method="post" action="/devices/move">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <input type="hidden" name="from" value="{{ node.id }}">
+      <input type="hidden" name="to" value="">
+      <div class="device-actions">
+        <label class="check"><input type="checkbox" id="select-all"> Select all</label>
+        <button type="button" id="move-start" hidden>Move</button>
+      </div>
+      <ul class="devices">
+      {% for d in devices %}
+        <li><label class="check"><input type="checkbox" name="device_id" value="{{ d.id }}">
+          <span class="device">{% if d.name.is_empty() %}<code>{{ d.id }}</code>{% else %}<span class="device-name">{{ d.name }}</span><code class="device-id">{{ d.id }}</code>{% endif %}</span></label></li>
+      {% endfor %}
+      </ul>
+    </form>
+    <dialog id="move-dialog" aria-labelledby="move-question">
+      <p id="move-question"></p>
+      <p id="move-warning" class="warning"></p>
+      <div class="dialog-actions">
+        <button type="button" id="move-back">Back</button>
+        <button type="button" id="move-confirm">Move</button>
+      </div>
+    </dialog>
+    <div id="move-banner" role="status" hidden><span></span> <button type="button" id="move-cancel">Cancel</button></div>
+    {% endif %}
 
     <h2>Users</h2>
     <ul>{% for u in users %}<li>{{ u.email }}</li>{% else %}<li class="muted">No users are homed here.</li>{% endfor %}</ul>

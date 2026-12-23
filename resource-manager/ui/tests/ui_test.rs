@@ -1131,3 +1131,118 @@ async fn pending_users_are_listed_and_placed_for_root_admins() {
             .contains("user is already placed")
     );
 }
+
+// ---------- moving devices ----------
+
+fn three_devices(w: &World) {
+    w.api.routes.lock().unwrap().insert(
+        format!("GET /v1/nodes/{ROOT}/devices"),
+        (200, json!([
+            {"device_id": "dev-1", "name": "Gate sensor"},
+            {"device_id": "dev-2", "name": null},
+            {"device_id": "pump/3 a", "name": "Pump"},
+        ])),
+    );
+    w.api.routes.lock().unwrap().insert(
+        format!("GET /v1/nodes/{CHILD}"),
+        (200, json!({"id": CHILD, "parent_id": ROOT, "name": "Barn"})),
+    );
+}
+
+#[tokio::test]
+async fn devices_can_be_ticked_and_moved_from_the_node_page() {
+    let mut w = logged_in().await;
+    let body = w.browser.get("/").await.body;
+    assert!(body.contains(r#"action="/devices/move""#));
+    assert!(body.contains(&format!(r#"name="from" value="{ROOT}""#)));
+    assert!(body.contains(r#"type="checkbox" name="device_id" value="dev-1""#));
+    assert!(body.contains(r#"<script src="/static/app.js" defer></script>"#));
+    let js = w.browser.get("/static/app.js").await;
+    assert_eq!(js.status, StatusCode::OK);
+    assert!(js.headers[header::CONTENT_TYPE].to_str().unwrap().starts_with("text/javascript"));
+    // nothing to move, nothing to show
+    let empty = w.browser.get(&format!("/nodes/{CHILD}")).await.body;
+    assert!(!empty.contains("/devices/move"));
+}
+
+#[tokio::test]
+async fn moving_devices_calls_the_api_once_each_and_links_the_destination() {
+    let mut w = logged_in().await;
+    three_devices(&w);
+    let token = csrf_of(&w.browser.get("/").await.body);
+
+    let r = w
+        .browser
+        .post_form(
+            "/devices/move",
+            &format!("csrf={token}&from={ROOT}&to={CHILD}&device_id=dev-1&device_id=pump%2F3+a"),
+        )
+        .await;
+    assert_eq!((r.status, r.location()), (StatusCode::SEE_OTHER, format!("/nodes/{ROOT}")));
+    assert_eq!(
+        calls_of(&w, "PUT"),
+        vec![
+            ("/v1/devices/dev-1/node".into(), json!({"node_id": CHILD})),
+            // the id stays one path segment
+            ("/v1/devices/pump%2F3%20a/node".into(), json!({"node_id": CHILD})),
+        ]
+    );
+    let page = w.browser.get("/").await.body;
+    assert!(page.contains("Moved 2 devices to Barn."), "{page}");
+    assert!(page.contains(&format!(r#"<a href="/nodes/{CHILD}">View Barn</a>"#)), "{page}");
+
+    w.browser
+        .post_form("/devices/move", &format!("csrf={token}&from={ROOT}&to={CHILD}&device_id=dev-2"))
+        .await;
+    assert!(w.browser.get("/").await.body.contains("Moved dev-2 to Barn."));
+}
+
+#[tokio::test]
+async fn failed_moves_are_reported_by_name_and_the_rest_still_happen() {
+    let mut w = logged_in().await;
+    three_devices(&w);
+    let token = csrf_of(&w.browser.get("/").await.body);
+    w.api.routes.lock().unwrap().insert("PUT /v1/devices/dev-1/node".into(), (403, json!({"error": "forbidden"})));
+    w.api.routes.lock().unwrap().insert("PUT /v1/devices/dev-2/node".into(), (500, json!({"error": "boom"})));
+
+    let r = w
+        .browser
+        .post_form(
+            "/devices/move",
+            &format!("csrf={token}&from={ROOT}&to={CHILD}&device_id=dev-1&device_id=dev-2&device_id=pump%2F3+a&device_id=gone"),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    let page = w.browser.get("/").await.body;
+    assert!(page.contains("Moved Pump to Barn."), "{page}");
+    assert!(page.contains("Gate sensor wasn&#39;t moved: you don&#39;t have permission."), "{page}");
+    assert!(page.contains("dev-2 wasn&#39;t moved: the admin API failed."), "{page}");
+    // not on the source node any more: left where it is
+    assert!(page.contains("gone wasn&#39;t moved: it&#39;s no longer on this node."), "{page}");
+    assert!(!calls_of(&w, "PUT").iter().any(|c| c.0.contains("gone")));
+    assert!(!page.contains("boom"));
+}
+
+#[tokio::test]
+async fn a_move_needs_devices_and_another_node() {
+    let mut w = logged_in().await;
+    three_devices(&w);
+    let token = csrf_of(&w.browser.get("/").await.body);
+
+    for (form, message) in [
+        (format!("from={ROOT}&to={CHILD}"), "Tick at least one device."),
+        (format!("from={ROOT}&to=&device_id=dev-1"), "Choose a destination."),
+        (format!("from={ROOT}&to={ROOT}&device_id=dev-1"), "already on that node"),
+    ] {
+        let r = w.browser.post_form("/devices/move", &format!("csrf={token}&{form}")).await;
+        assert_eq!(r.location(), format!("/nodes/{ROOT}"));
+        assert!(w.browser.get("/").await.body.contains(message), "{message}");
+    }
+    let r = w.browser.post_form("/devices/move", &format!("csrf={token}&from=x&to={CHILD}&device_id=dev-1")).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(calls_of(&w, "PUT").is_empty());
+    assert_eq!(
+        w.browser.post_form("/devices/move", &format!("from={ROOT}&to={CHILD}&device_id=dev-1")).await.status,
+        StatusCode::FORBIDDEN
+    );
+}

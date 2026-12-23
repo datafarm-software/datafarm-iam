@@ -15,7 +15,7 @@ use crate::{
     error::AppError,
     pages::{Ctx, DeviceView, PendingPage, PlaceRow, GrantRow, NoAccessPage, NodePage, NodeView, PersonView},
     session::{Authed, FlashKind, PendingLogin, SessionHandle},
-    util::{ct_eq, random_token, safe_return_to},
+    util::{ct_eq, path_segment, random_token, safe_return_to},
     web::{User, ctx, render},
 };
 
@@ -316,6 +316,89 @@ pub async fn revoke_grant(
     finish_write(&user, res, "Grant revoked.", format!("/nodes/{}", f.node_id)).await
 }
 
+/// Moves the ticked devices from one node to another, one API call each. There
+/// is no batch endpoint, so some can succeed while others fail.
+pub async fn move_devices(State(st): State<AppState>, user: User, body: String) -> Result<Redirect, AppError> {
+    // Parsed by hand: `device_id` repeats, which `Form` can't collect.
+    let (mut from, mut to, mut ids) = (None, None, Vec::new());
+    for (k, v) in url::form_urlencoded::parse(body.as_bytes()) {
+        match k.as_ref() {
+            "from" => from = v.parse::<Uuid>().ok(),
+            "to" => to = v.parse::<Uuid>().ok(),
+            "device_id" => ids.push(v.into_owned()),
+            _ => {}
+        }
+    }
+    let from = from.ok_or_else(|| AppError::BadRequest("The node to move from is missing.".into()))?;
+    let back = format!("/nodes/{from}");
+    if ids.is_empty() {
+        return Ok(flash_error(&user, "Tick at least one device.", back).await);
+    }
+    let Some(to) = to else {
+        return Ok(flash_error(&user, "Choose a destination.", back).await);
+    };
+    if to == from {
+        return Ok(flash_error(&user, "Those devices are already on that node.", back).await);
+    }
+
+    let token = user.access_token.as_str();
+    let destination = match st.api.node(token, to).await {
+        Ok(n) => n.name,
+        Err(ApiError::Forbidden | ApiError::NotFound) => {
+            return Ok(flash_error(&user, "That destination isn't available.", back).await);
+        }
+        Err(e) => return Err(e.into()),
+    };
+    // Only what is still on the source node gets moved, so a page left open
+    // can't undo a move someone else has made since.
+    let present = st.api.node_devices(token, from).await?;
+
+    let mut moved: Vec<&str> = Vec::new();
+    let mut failed: Vec<String> = Vec::new();
+    for id in &ids {
+        let Some(device) = present.iter().find(|d| d.device_id == *id) else {
+            failed.push(format!("{id} wasn't moved: it's no longer on this node."));
+            continue;
+        };
+        let label = device.name.as_deref().filter(|n| !n.is_empty()).unwrap_or(id);
+        let path = format!("/v1/devices/{}/node", path_segment(id));
+        match st.api.write(Method::PUT, token, &path, Some(serde_json::json!({ "node_id": to }))).await {
+            Ok(_) => moved.push(label),
+            Err(e) => {
+                let why = match e {
+                    ApiError::Rejected(m) => m,
+                    ApiError::Forbidden => "you don't have permission.".into(),
+                    ApiError::NotFound => "it no longer exists.".into(),
+                    ApiError::Unauthorized => "your login expired.".into(),
+                    e => {
+                        eprintln!("api error: {e}");
+                        "the admin API failed.".into()
+                    }
+                };
+                failed.push(format!("{label} wasn't moved: {why}"));
+            }
+        }
+    }
+
+    let mut s = user.handle.lock().await;
+    if !moved.is_empty() {
+        let what = match moved.as_slice() {
+            [one] => one.to_string(),
+            many => format!("{} devices", many.len()),
+        };
+        s.push_flash_with_link(
+            FlashKind::Success,
+            format!("Moved {what} to {destination}."),
+            format!("/nodes/{to}"),
+            format!("View {destination}"),
+        );
+    }
+    for text in failed {
+        s.push_flash(FlashKind::Error, text);
+    }
+    Ok(Redirect::to(&back))
+}
+
 #[derive(Deserialize)]
 pub struct LoginQuery {
     return_to: Option<String>,
@@ -377,7 +460,6 @@ pub async fn logout(
     let id_token = {
         let mut s = handle.lock().await;
         let t = s.auth.take().and_then(|a| a.tokens.id_token);
-        s.staged_moves.clear();
         s.rotate();
         t
     };
@@ -389,6 +471,7 @@ pub async fn logout(
 }
 
 const APP_CSS: &str = concat!(include_str!("../styles/brand.css"), "\n", include_str!("../styles/app.css"));
+const APP_JS: &str = include_str!("../static/app.js");
 const LOGO: &str = include_str!("../static/logo-icon.svg");
 const FAVICON: &[u8] = include_bytes!("../static/favicon.ico");
 
@@ -401,6 +484,10 @@ fn cached(content_type: &'static str, body: impl IntoResponse) -> Response {
 
 pub async fn css() -> Response {
     cached("text/css; charset=utf-8", APP_CSS)
+}
+
+pub async fn js() -> Response {
+    cached("text/javascript; charset=utf-8", APP_JS)
 }
 
 pub async fn logo() -> Response {

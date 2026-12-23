@@ -12,6 +12,7 @@ pub struct UserView {
 pub struct FlashView {
     pub class: &'static str,
     pub text: String,
+    pub link: Option<(String, String)>,
 }
 
 impl From<Flash> for FlashView {
@@ -20,7 +21,7 @@ impl From<Flash> for FlashView {
             FlashKind::Success => "flash-success",
             FlashKind::Error => "flash-error",
         };
-        Self { class, text: f.text }
+        Self { class, text: f.text, link: f.link }
     }
 }
 

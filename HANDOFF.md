@@ -53,6 +53,15 @@ All require admin on the node (or the user's home node) or an ancestor, with the
 - Env (`.env` via dotenvy): `KEYCLOAK_ISSUER`, `UI_CLIENT_ID`, `UI_CLIENT_SECRET`, `API_BASE_URL`, `UI_PUBLIC_URL`, `UI_BIND` (default `0.0.0.0:8083`).
 - Keycloak client URLs: redirect `{UI_PUBLIC_URL}/auth/callback`, post-logout `{UI_PUBLIC_URL}/`.
 - `KEYCLOAK_ISSUER` must match the token `iss` the API expects, so browse Keycloak via the same hostname (`keycloak` in `/etc/hosts`).
+- Creating the client (realm `DataFarm` -> Clients -> Create client):
+  1. Client type OpenID Connect, client ID `datafarm-admin-ui`.
+  2. Client authentication **on**; Standard flow only (direct access grants and service accounts off).
+  3. Set the redirect and post-logout URIs above.
+  4. Advanced -> PKCE code challenge method `S256`.
+  5. Copy the secret from the Credentials tab into `UI_CLIENT_SECRET`.
+  6. Add `datafarm-admin-ui` to the API's `ADMIN_ALLOWED_AZP` and restart the API.
+- Run it with `cargo run -p ui`.
+- Moving devices: tick devices on a node, press Move, tap the destination in the tree, confirm. It applies at once; the UI calls `PUT /v1/devices/{id}/node` once per device, so a batch can partly succeed (failures are listed by name). A device that has left the source node since the page loaded is not moved. This flow needs JavaScript.
 - Sessions: in-memory behind the `SessionStore` trait (lost on restart). Cookie `df_admin_session`.
 - The home page needs `GET /v1/users/{id}/grants` (issue #6); until then it shows "Not available".
 - Tests: `cargo test -p ui` (fake OIDC provider + fake API).

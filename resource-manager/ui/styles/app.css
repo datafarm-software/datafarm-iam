@@ -47,3 +47,25 @@ main:has(.layout) { max-width: 80rem; }
 button.danger { color: #c0392b; }
 
 .pending-link { margin-left: auto; margin-right: 1rem; font-weight: 600; }
+
+/* Moving devices */
+.detail #move-form { display: block; }
+.device-actions { display: flex; align-items: center; gap: 1rem; min-height: 2.5rem; }
+ul.devices { list-style: none; padding: 0; }
+.detail label.check { flex-direction: row; align-items: center; gap: .75rem; padding: .35rem 0; cursor: pointer; }
+.check input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; }
+.devices li { border-bottom: 1px solid var(--df-border); margin: 0; }
+#move-banner {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 1rem; align-items: center; justify-content: center;
+  padding: .9rem 1.5rem; background: #fff; border-top: 3px solid var(--df-green); font-weight: 600;
+}
+#move-banner[hidden] { display: none; }
+body.moving { padding-bottom: 4rem; }
+body.moving .tree { outline: 2px solid var(--df-green); outline-offset: .5rem; }
+body.moving .tree a { display: inline-block; padding: .35rem .25rem; }
+body.moving .tree a.sel { color: #999; cursor: default; text-decoration: none; }
+#move-dialog { max-width: 24rem; border: 1px solid var(--df-border); border-radius: 2px; }
+#move-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: .75rem; }
+.warning { color: #c0392b; }
+.warning:empty { display: none; }

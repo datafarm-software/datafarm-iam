@@ -12,7 +12,6 @@ use axum::{
     response::Response,
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
-use uuid::Uuid;
 
 use crate::{
     oidc::{Identity, TokenSet, now},
@@ -47,13 +46,8 @@ pub enum FlashKind {
 pub struct Flash {
     pub kind: FlashKind,
     pub text: String,
-}
-
-/// A device move waiting to be applied (used by the staged-moves screen).
-#[derive(Debug, Clone)]
-pub struct StagedMove {
-    pub device_id: String,
-    pub to_node: Uuid,
+    /// Optional `(href, label)` shown after the text.
+    pub link: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -64,7 +58,6 @@ pub struct Session {
     pub pending_login: Option<PendingLogin>,
     pub auth: Option<Authed>,
     pub flash: Vec<Flash>,
-    pub staged_moves: Vec<StagedMove>,
 }
 
 impl Session {
@@ -76,7 +69,6 @@ impl Session {
             pending_login: None,
             auth: None,
             flash: vec![],
-            staged_moves: vec![],
         }
     }
 
@@ -87,12 +79,16 @@ impl Session {
     }
 
     pub fn push_flash(&mut self, kind: FlashKind, text: impl Into<String>) {
-        self.flash.push(Flash { kind, text: text.into() });
+        self.flash.push(Flash { kind, text: text.into(), link: None });
+    }
+
+    pub fn push_flash_with_link(&mut self, kind: FlashKind, text: impl Into<String>, href: String, label: String) {
+        self.flash.push(Flash { kind, text: text.into(), link: Some((href, label)) });
     }
 
     /// Anonymous sessions with nothing in them aren't worth storing.
     fn is_empty(&self) -> bool {
-        self.pending_login.is_none() && self.auth.is_none() && self.flash.is_empty() && self.staged_moves.is_empty()
+        self.pending_login.is_none() && self.auth.is_none() && self.flash.is_empty()
     }
 }
 
