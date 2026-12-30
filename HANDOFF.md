@@ -36,7 +36,9 @@ All require admin on the node (or the user's home node) or an ancestor, with the
 - Device creation: `POST /v1/devices` (device id + node id + optional `name`; the provisioner can send a human-readable `name`). Rename or clear it with `PATCH /v1/devices/{id}` (admin on the device's node or an ancestor; audited). Still non-idempotent. Move: `PUT /v1/devices/{id}/node` (needs admin over both nodes).
 
 ## Reader gaps for a provisioner (open)
-`iam-reader` is built for user->device access checks. It exposes `nodes`, `user_context`, `scope`, `roles_on_device`, `accessible_devices(_with_roles)`, `device_placement`, and `changes`.
+`iam-reader` is built for user->device access checks. It exposes `nodes`, `user_context`, `scope`, `roles_on_device`, `accessible_devices(_with_roles)`, `device_placement`, `user_org`, `device_org`, and `changes`.
+
+`user_org` and `device_org` return the nearest organization node at or above a user's home node or a device, plus the next organization above it. Use them to attribute usage. They were added to the v1 migration in place, so dev DBs must be dropped and re-migrated.
 
 ## Keycloak login theme
 - Theme source: `keycloak-theme/datafarm/login/` (extends the stock `keycloak.v2` login theme, Keycloak 26.8; CSS and images only).

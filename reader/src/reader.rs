@@ -98,6 +98,23 @@ impl IamReader {
         Ok(row.map(|(device_id, node_id, node_path, name)| DevicePlacement { device_id, node_id, node_path, name }))
     }
 
+    /// The user's organization. `None` = unknown subject, no home node, or no organization above it.
+    /// Answers for disabled users too: this attributes usage and grants no access.
+    pub async fn user_org(&self, sub: &str) -> Result<Option<OrgRef>, Error> {
+        self.org("SELECT org_node_id, parent_org_node_id FROM iam_api_v1.user_org($1)", sub).await
+    }
+
+    /// The device's organization. `None` = unplaced device, or no organization above it.
+    pub async fn device_org(&self, device_id: &str) -> Result<Option<OrgRef>, Error> {
+        self.org("SELECT org_node_id, parent_org_node_id FROM iam_api_v1.device_org($1)", device_id).await
+    }
+
+    async fn org(&self, query: &'static str, id: &str) -> Result<Option<OrgRef>, Error> {
+        let row: Option<(Uuid, Option<Uuid>)> =
+            sqlx::query_as(query).bind(id).fetch_optional(&self.pool).await?;
+        Ok(row.map(|(org_node_id, parent_org_node_id)| OrgRef { org_node_id, parent_org_node_id }))
+    }
+
     pub async fn changes(&self) -> Result<ChangeStream, Error> {
         let mut listener = PgListener::connect_with(&self.pool).await?;
         listener.listen(CHANNEL).await?;

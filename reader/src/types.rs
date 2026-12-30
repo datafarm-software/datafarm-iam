@@ -69,6 +69,15 @@ pub struct DevicePlacement {
     pub name: Option<String>,
 }
 
+/// The organization a user or device belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrgRef {
+    /// Nearest node at or above that is an organization.
+    pub org_node_id: Uuid,
+    /// The next organization above that one (a client's vendor).
+    pub parent_org_node_id: Option<Uuid>,
+}
+
 /// A change notification from `iam_v1_changes`. Ids only; re-query to learn the new state.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Change {

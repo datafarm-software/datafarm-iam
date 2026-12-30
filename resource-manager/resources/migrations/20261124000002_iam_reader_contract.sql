@@ -11,6 +11,7 @@
 --
 -- Rule
 --   * Contract functions return nothing for disabled users and revoked/expired grants.
+--     Exception: user_org grants no access, so it also answers for disabled users.
 --
 -- Views run with the owner's rights; functions are SECURITY DEFINER with a pinned
 -- search_path, so readers never need access to the iam schema.
@@ -106,6 +107,37 @@ SET search_path = iam, public, pg_temp AS $$
             CASE g.role WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END
 $$;
 
+-- Which organization does a user or device belong to? Used to attribute usage.
+--   org_node_id         nearest ancestor-or-self node with kc_org_alias set
+--   parent_org_node_id  the next such node above it (a client's vendor), or NULL
+-- Zero rows = no organization: unknown id, user with no home node, or no
+-- organization at or above the node.
+CREATE FUNCTION iam_api_v1.user_org(p_sub text)
+RETURNS TABLE (org_node_id uuid, parent_org_node_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = iam, public, pg_temp AS $$
+  SELECT o.id, lead(o.id) OVER (ORDER BY nlevel(o.path) DESC)
+    FROM users u
+    JOIN nodes hn ON hn.id = u.home_node_id
+    JOIN nodes o  ON o.path @> hn.path AND o.kc_org_alias IS NOT NULL
+   WHERE u.id = p_sub
+   ORDER BY nlevel(o.path) DESC
+   LIMIT 1
+$$;
+
+CREATE FUNCTION iam_api_v1.device_org(p_device text)
+RETURNS TABLE (org_node_id uuid, parent_org_node_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = iam, public, pg_temp AS $$
+  SELECT o.id, lead(o.id) OVER (ORDER BY nlevel(o.path) DESC)
+    FROM devices d
+    JOIN nodes dn ON dn.id = d.node_id
+    JOIN nodes o  ON o.path @> dn.path AND o.kc_org_alias IS NOT NULL
+   WHERE d.device_id = p_device
+   ORDER BY nlevel(o.path) DESC
+   LIMIT 1
+$$;
+
 -- ---------------------------------------------------------------------
 -- Privileges: the reader gets the contract only.
 -- ---------------------------------------------------------------------
@@ -116,5 +148,7 @@ GRANT EXECUTE ON FUNCTION
   iam_api_v1.user_context(text),
   iam_api_v1.scope(text),
   iam_api_v1.roles_on_device(text, text),
-  iam_api_v1.accessible_devices(text)
+  iam_api_v1.accessible_devices(text),
+  iam_api_v1.user_org(text),
+  iam_api_v1.device_org(text)
 TO iam_reader;

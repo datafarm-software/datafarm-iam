@@ -13,4 +13,4 @@ mod types;
 
 pub use error::Error;
 pub use reader::{ChangeStream, IamReader};
-pub use types::{Change, DevicePlacement, Role, ScopeEntry, UserContext, UserState};
+pub use types::{Change, DevicePlacement, OrgRef, Role, ScopeEntry, UserContext, UserState};

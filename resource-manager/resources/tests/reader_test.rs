@@ -1,6 +1,6 @@
 mod common;
 use common::*;
-use iam_reader::{IamReader, Role, UserState};
+use iam_reader::{IamReader, OrgRef, Role, UserState};
 use sqlx::PgPool;
 use std::time::Duration;
 
@@ -64,6 +64,44 @@ async fn scope_roles_and_placement(pool: PgPool) -> Result<(), Box<dyn std::erro
 
     let devs = r.accessible_devices_with_roles(fixtures::user::TOM).await?;
     assert!(devs.contains(&(fixtures::device::DEV_1001.to_string(), Role::Manager)));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "./migrations", fixtures("nodes", "users", "grants", "devices"))]
+async fn org_of_users_and_devices(pool: PgPool) -> Result<(), Box<dyn std::error::Error>> {
+    let r = reader(&pool).await;
+    let client_a = OrgRef {
+        org_node_id: fixtures::node::CLIENT_A,
+        parent_org_node_id: Some(fixtures::node::COMPANY_A),
+    };
+    assert_eq!(r.user_org(fixtures::user::TOM).await?, Some(client_a));
+    assert_eq!(r.device_org(fixtures::device::DEV_1001).await?, Some(client_a));
+
+    // DataFarm is not an organization in the fixtures.
+    let company_a = OrgRef { org_node_id: fixtures::node::COMPANY_A, parent_org_node_id: None };
+    assert_eq!(r.user_org(fixtures::user::BOB).await?, Some(company_a));
+    assert_eq!(r.user_org(fixtures::user::DF_USER).await?, None);
+
+    // A plain node resolves to the organization above it.
+    let w = resources::writer::IamWriter::new(common::login_to_pool(&pool, "resource_manager").await).await?;
+    let farm = uuid::Uuid::from_u128(0x99);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "SELECT set_config('app.actor_id', 'system', true);
+         INSERT INTO iam.nodes (id, parent_id, name) VALUES ('{farm}', '{}', 'Farm');
+         UPDATE iam.devices SET node_id = '{farm}' WHERE device_id = '{}';",
+        fixtures::node::CLIENT_A,
+        fixtures::device::DEV_1001,
+    )))
+    .execute(&w.pool)
+    .await?;
+    assert_eq!(r.device_org(fixtures::device::DEV_1001).await?, Some(client_a));
+
+    assert_eq!(r.user_org(fixtures::user::PENDING_USER).await?, None);
+    assert_eq!(r.user_org("nobody").await?, None);
+    assert_eq!(r.device_org("no-such-device").await?, None);
+
+    disable(&pool, fixtures::user::TOM).await;
+    assert_eq!(r.user_org(fixtures::user::TOM).await?, Some(client_a));
     Ok(())
 }
 
